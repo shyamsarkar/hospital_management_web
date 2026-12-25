@@ -15,3 +15,5 @@
 **Errors:** Stale/unavailable telemetry, forbidden, not found, network failure, backend processing failure. Preserve an “as of” timestamp and avoid interpreting absence as healthy.
 
 **Acceptance:** Status is clearly timestamped and sourced from API; failed/conflict states are not hidden; no clinical payload is displayed or logged; empty and stale data are distinct.
+
+**Current implementation status (2026-12-23):** Read-only synthetic UI preview implemented in `frontend/src/features/synchronization/` (overall/connection/pending/failed summary cards that treat empty telemetry as "no telemetry", device synchronization table, recent activity, filterable and paginated history with status/hospital/device/date-range filters, device and record detail dialogs with explicit no-retry notices, selectable loading/empty/unavailable preview states, `MockDataBanner`). Snapshot history, restore-request history, conflict detail and any live telemetry remain pending backend contracts; no server-backed acceptance criterion is met.

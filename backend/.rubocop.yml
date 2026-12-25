@@ -1,0 +1,37 @@
+# RuboCop configuration for the HMS API backend.
+plugins: [rubocop-rails]
+
+AllCops:
+  NewCops: enable
+  SuggestExtensions: false
+  Exclude:
+    - "bin/**/*"
+    - "db/**/*"
+    - "log/**/*"
+    - "tmp/**/*"
+    - "storage/**/*"
+    - "vendor/**/*"
+
+# Generated Rails configuration blocks and spec blocks are naturally long.
+Metrics/BlockLength:
+  Exclude:
+    - "config/**/*"
+    - "spec/**/*"
+
+# Project convention: JSON payloads, SQL fragments, and API keys read best
+# with double quotes; interpolation-only strings stay double-quoted too.
+Style/StringLiterals:
+  EnforcedStyle: double_quotes
+
+# Magic comments add noise to short service/controller files.
+Style/FrozenStringLiteralComment:
+  Enabled: false
+
+# Controllers and specs do not require documentation comments.
+Style/Documentation:
+  Enabled: false
+
+# Spec helper files intentionally contain long explanatory comments.
+Style/CommentAnnotation:
+  Exclude:
+    - "spec/**/*"

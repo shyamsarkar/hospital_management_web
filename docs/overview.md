@@ -10,13 +10,13 @@ The web application is an administration interface for the HMS Rails control pla
 flowchart LR
   Admin[Hospital administrator] --> Web[React admin portal]
   Super[Platform super administrator] --> Web
-  Web -->|HTTPS JSON API, cookie session| Rails[Planned Rails control plane]
+  Web -->|HTTPS JSON API, cookie session| Rails[Rails control plane]
   Rails --> PG[(PostgreSQL, authoritative shared data)]
   Desktop[Tauri desktop: React + Rust + SQLCipher] -->|signed device sync and backup APIs| Rails
   Desktop -. clinical workflows remain local .-> Local[(Encrypted local database)]
 ```
 
-The Rails API/backend is planned in an external/shared repository; this web repository does not contain Rails. The nearby `hospital_management` repository identifies itself as the desktop app and its `docs/api-design.md` is a control-plane reference, not proof of a Rails implementation or generated OpenAPI contract. See [API integration](frontend-api-integration.md).
+This monorepo contains the Rails API foundation in `backend/`. The nearby `hospital_management` repository is the desktop app and its `docs/api-design.md` is a control-plane reference, not an approved API contract. The foundation does not yet provide authentication, resource APIs or a generated OpenAPI document. See [API integration](frontend-api-integration.md).
 
 ## Operating assumptions
 

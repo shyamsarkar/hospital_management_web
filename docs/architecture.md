@@ -1,16 +1,16 @@
 # System architecture
 
-**Status:** planning baseline. The portal and Rails API are not implemented in this repository.
+**Status:** the portal foundation and Rails API foundation are implemented in this monorepo; live portal API integration, authentication, resources and the OpenAPI contract are not.
 
 ## Three application boundaries
 
-1. **Rails API/control plane (planned external `backend/`):** PostgreSQL-backed authority for authentication, RBAC, tenants/hospitals, facilities, memberships, devices, licensing, sync/backup metadata and audit records. Exposes versioned REST APIs to the portal and desktop device clients.
-2. **React administration portal (this repository; planned `frontend/`):** MUI-based tenant and platform administration. It has no direct database access and requires connectivity for normal operations.
+1. **Rails API/control plane (`backend/`):** PostgreSQL-backed authority for authentication, RBAC, hospitals, facilities, memberships, devices, licensing, sync/backup metadata and audit records. A hospital is the tenant/isolation boundary; the foundation API exists, while resource and authentication capabilities remain planned.
+2. **React administration portal (`frontend/`):** MUI-based tenant and platform administration. It has no direct database access and requires connectivity for normal operations.
 3. **Tauri desktop (`../hospital_management/`):** clinical app built with React, TypeScript, Rust, Tauri 2 and SQLCipher. UI calls Rust commands, not REST. Local clinical workflows remain available offline and synchronize through a device API when connectivity returns.
 
 ```mermaid
 flowchart TB
-  Browser[Admin browser: React + TS + MUI] -->|HTTPS /api/v1; cookie session| API[Planned Rails API]
+  Browser[Admin browser: React + TS + MUI] -->|HTTPS /api/v1; cookie session| API[Rails API]
   API --> DB[(PostgreSQL)]
   Client[Desktop React UI] -->|Tauri commands| Core[Rust hms-core]
   Core --> Local[(SQLCipher SQLite)]
@@ -31,4 +31,4 @@ Use HTTPS, secure cookie sessions and CSRF protection for browser requests; devi
 
 ## Evidence and unresolved design items
 
-The inspected `../hospital_management/docs/api-design.md` lists proposed phases/endpoints and says the repo is the desktop application. No Rails backend implementation or OpenAPI file was found. Exact Rails deployment topology, production API origin, final browser session/CSRF details, route permission codes, dashboard aggregation schemas, and endpoint-level pagination/filter schemas remain backend decisions. Princess Computer source is available for reference; approved assets and exact web adaptation are documented as dependencies in [design system](frontend-design-system.md).
+The inspected `../hospital_management/docs/api-design.md` lists proposed phases/endpoints and says the repo is the desktop application. Rails now exists at foundation level in `backend/`, but no OpenAPI file or portal feature API exists. Exact Rails deployment topology, production API origin, final browser session/CSRF details, route permission codes, dashboard aggregation schemas, and endpoint-level pagination/filter schemas remain backend decisions. Princess Computer source is available for reference; approved assets and exact web adaptation are documented as dependencies in [design system](frontend-design-system.md).

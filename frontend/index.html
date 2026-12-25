@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta
+      name="description"
+      content="Hospital Management System — Administration Portal (Phase 2 foundation shell)."
+    />
+    <title>HMS Admin Portal</title>
+    <script>
+      // Prevent flash of unstyled theme before React mounts.
+      // Only non-sensitive display preference ("light" | "dark" | "system") is read.
+      (function () {
+        try {
+          var pref = localStorage.getItem("hms.admin.theme") || "system";
+          var valid = pref === "light" || pref === "dark" || pref === "system" ? pref : "system";
+          var resolved =
+            valid === "system"
+              ? window.matchMedia("(prefers-color-scheme: dark)").matches
+                ? "dark"
+                : "light"
+              : valid;
+          document.documentElement.setAttribute("data-theme", resolved);
+          document.documentElement.style.colorScheme = resolved;
+        } catch (e) {
+          document.documentElement.setAttribute("data-theme", "light");
+        }
+      })();
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

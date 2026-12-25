@@ -15,3 +15,5 @@
 **Errors:** Partial/unavailable metric, stale timestamp, empty dataset, forbidden, offline/timeout and API failure are distinct. Do not substitute mock values.
 
 **Acceptance:** Every displayed figure has a backend source and scope/time context; missing metrics are omitted or explicitly unavailable; charts have text/table alternatives and responsive accessible labels.
+
+**Current implementation status (2026-12-23):** Route scaffold only. The page renders a `ModuleScaffoldCard` and, solely behind the opt-in synthetic-fixture flag, clearly labelled synthetic metric cards with `MockDataBanner`; with fixtures off it renders an explicit "no live metrics" empty state. No aggregate API is connected and no acceptance criterion is met.

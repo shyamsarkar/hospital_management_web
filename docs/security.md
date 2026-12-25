@@ -1,6 +1,6 @@
 # Web portal security requirements
 
-**Status:** requirements and design targets only. No Rails backend or web application implementation has been verified in this project. The controls below must not be read as claims that a capability is deployed.
+**Status:** Rails and portal foundations are implemented, but only the backend controls explicitly documented as implemented in `backend/docs/security.md` are deployed. The remaining requirements below are design targets and must not be read as claims that a capability is deployed.
 
 ## Security boundary and threat assumptions
 

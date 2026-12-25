@@ -1,0 +1,76 @@
+# Database-backed Rails checks. PostgreSQL runs as an ephemeral GitHub Actions
+# service so RLS policies and migrations are exercised on every change.
+name: Backend CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    working-directory: backend
+
+jobs:
+  backend-quality-gates:
+    name: Backend quality gates
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: postgres
+        options: >-
+          --health-cmd "pg_isready -U postgres -d postgres"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+        ports:
+          - 5432:5432
+    env:
+      RAILS_ENV: test
+      HMS_API_DB_HOST: 127.0.0.1
+      HMS_API_DB_PORT: 5432
+      HMS_API_DB_USERNAME: hms_api
+      HMS_API_DB_PASSWORD: hms_api
+      HMS_API_TEST_DB_NAME: hospital_management_api_test
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Ruby and Bundler
+        uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: backend/.ruby-version
+          bundler-cache: true
+          working-directory: backend
+
+      # RLS does not constrain PostgreSQL superusers. Rails deliberately uses
+      # this ordinary application role so the database suite verifies policy
+      # behavior instead of accidentally bypassing it.
+      - name: Create the non-superuser test database role
+        env:
+          PGPASSWORD: postgres
+        run: |
+          psql --host 127.0.0.1 --port 5432 --username postgres --dbname postgres --set ON_ERROR_STOP=1 <<'SQL'
+          CREATE ROLE hms_api LOGIN PASSWORD 'hms_api' NOSUPERUSER NOCREATEDB NOBYPASSRLS;
+          CREATE DATABASE hospital_management_api_test OWNER hms_api;
+          \connect hospital_management_api_test
+          CREATE EXTENSION IF NOT EXISTS pgcrypto;
+          SQL
+
+      - name: Prepare PostgreSQL schema
+        run: bin/rails db:prepare
+
+      - name: RSpec suite
+        run: bundle exec rspec
+
+      - name: RuboCop
+        run: bundle exec rubocop

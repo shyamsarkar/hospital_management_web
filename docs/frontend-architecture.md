@@ -1,13 +1,13 @@
 # Frontend architecture — HMS Admin Portal
 
-**Status:** planning baseline; implementation has not started. This repository is the React administration portal for the Rails control plane. It is not the clinical hospital application.
+**Status:** Phase 2 foundation shell implemented in `frontend/` (no live Rails backend integration). This repository is the React administration portal for the Rails control plane. It is not the clinical hospital application.
 
 ## Application boundaries
 
 | Application | Responsibility | Communication |
 |---|---|---|
-| Rails control plane (planned external `backend/`) | Central authority for identity, authorization, tenant metadata, facilities, devices, licensing, sync/backup metadata and audit data | Versioned JSON REST API; PostgreSQL is authoritative for shared data |
-| This web portal (planned `frontend/`) | Tenant administration and platform super-admin operations | HTTPS requests to documented Rails APIs; requires connectivity for normal operation |
+| Rails control plane (`backend/`, foundation implemented) | Central authority for identity, authorization, tenant metadata, facilities, devices, licensing, sync/backup metadata and audit data | Versioned JSON REST API; PostgreSQL is authoritative for shared data |
+| This web portal (`frontend/`) | Tenant administration and platform super-admin operations | HTTPS requests to documented Rails APIs; requires connectivity for normal operation |
 | Tauri desktop application (`../hospital_management/`) | Clinical workflows and offline-first local operations | React UI calls Rust through Tauri commands; Rust owns SQLCipher access and sync transport |
 
 Do not add clinical, patient, appointment, consultation, billing, IPD, pharmacy or lab workflows to this portal without a new explicit product decision. Desktop data remains usable offline; portal operations depend on backend connectivity. Desktop synchronization and conflict policies are owned by the desktop/backend contract, not reimplemented in the browser.
@@ -16,16 +16,25 @@ Do not add clinical, patient, appointment, consultation, billing, IPD, pharmacy 
 
 The fixed stack is React 19, strict TypeScript, Vite, Material UI, React Router, TanStack Query, Axios, React Hook Form, Zod, Recharts and Vitest. React Testing Library is used for component tests and Playwright for key browser flows. API types should be generated from the backend OpenAPI document with `openapi-typescript` once a reviewed specification exists. These libraries are the agreed documentation baseline; exact package versions are selected during initialization.
 
-Suggested organization:
+## Implemented Phase 2 structure (`frontend/src/`)
 
 ```text
-src/
-  app/          # providers, route trees, theme and shell
-  api/          # HTTP client, generated contract types, query/mutation hooks
-  features/     # auth, tenant-admin, platform-admin, devices, sync, reports
-  components/   # accessible shared UI
-  lib/          # permissions, dates, paise formatting, error mapping
+frontend/src/
+  app/
+    App.tsx
+    providers/    # AppProviders, ThemeProvider (light/dark/system), NotificationProvider (Snackbar/Alert)
+    router/       # AppRouter, routeConfig
+    theme/        # provisional tokens.ts (incl. configurable sidebarPosition), createAppTheme.ts
+    layout/       # AppLayout, AppHeader, AppSidebar (left/right configurable), PageContainer, PageHeader
+  api/            # Axios client (withCredentials, X-Tenant-Id hint, CSRF hook), errors, queryClient, provisional types
+  components/     # DataTable, SearchFilterBar, PaginationBar, ConfirmDialog, FormFields, StatusBadge, ProtectedRoute placeholder, ErrorBoundary, LoadingState, ErrorState, EmptyState, MockDataBanner, ModuleScaffoldCard
+  lib/            # typed runtime config, integer-paise/timestamp formatters, UI-only permission helpers
+  mocks/          # isolated synthetic fixtures (disabled by default via env flag)
+  pages/          # Login, Dashboard, Hospitals, Users, RolesPermissions, Devices, Synchronization, Reports, AuditLogs, Settings, NotFound scaffolds
+  test/           # Vitest + RTL setup, helpers, unit and component tests
 ```
+
+`Recharts`, `Playwright`, and `openapi-typescript` are part of the agreed stack baseline but intentionally deferred until Phases 4+, 8, and approved OpenAPI delivery respectively. No Redux is installed.
 
 Keep tenant-admin and platform-admin route trees distinct. Feature code may present permissions from `/auth/me`, but every protected operation remains server-authorized. Tenant selection is contextual UI state only; the server validates membership and derives authority. See [authentication](authentication.md), [authorization](authorization.md), and [multi-tenancy](multi-tenancy.md).
 

@@ -15,3 +15,5 @@
 **Errors:** Invalid credentials, 401/expired session, MFA required/invalid, 403, throttling, network failure and server failure. Avoid revealing account existence unless backend policy permits.
 
 **Acceptance:** Login establishes a cookie session; current user loads before protected content; logout clears protected client state; expiry routes to login; no tokens or sensitive fields enter storage, URLs or logs; keyboard accessible.
+
+**Current implementation status (2026-12-23):** Not started at the integration level. A disabled login scaffold states that no fake sign-in exists (fields and submit are disabled), `ProtectedRoute` renders an explicit foundation notice instead of enforcing sessions, and tests assert that login flows write nothing to browser storage. Real login/logout/current-user/session-expiry handling awaits the approved Rails contract (Phase 3).

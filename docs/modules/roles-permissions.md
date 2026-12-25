@@ -15,3 +15,5 @@
 **Errors:** Forbidden, protected role, invalid/unknown permission, conflicting update, cross-tenant resource and network failure.
 
 **Acceptance:** Permission labels and grants come from backend; changes require confirmation and are server-authorized; permission changes refresh effective access; unavailable mutations are not presented as functional.
+
+**Current implementation status (2026-12-23):** In-memory illustrative UI preview implemented in `frontend/src/features/roles/` (role listing, search, system/custom filter, grouped illustrative permission catalogue, read-only system role details, custom role create/edit form). Final permission codes, inheritance rules, protected-role policy, and backend mutations remain unresolved.

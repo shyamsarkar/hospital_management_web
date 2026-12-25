@@ -2,7 +2,7 @@
 
 ## Contract status and approval gate
 
-The reference is `../hospital_management/docs/api-design.md`. It describes a phased, proposed API contract in the desktop repository. No Rails backend implementation or OpenAPI specification has been verified. **There are no verified live API endpoints for this portal.** Every path below is proposed only and must not be treated as implemented or available. Frontend implementation must not assume endpoint availability or infer response schemas.
+The reference is `../hospital_management/docs/api-design.md`. It describes a phased, proposed API contract in the desktop repository. The in-monorepo Rails backend has a foundation API but no reviewed OpenAPI specification or portal feature endpoints. **There are no verified live API endpoints for this portal.** Every path below is proposed only and must not be treated as implemented or available. Frontend implementation must not assume endpoint availability or infer response schemas.
 
 Before any backend-dependent integration, the product owner and backend owner must approve a versioned OpenAPI contract and provide a reachable test environment. Approval must cover endpoint availability, request/response schemas and examples, cookie/CSRF/CORS behavior, tenant and facility scope, permission rules, validation/errors, pagination/filtering/sorting, and compatibility/deprecation policy. Record the approved contract revision in frontend project documentation. Until then, only independent frontend foundation work may proceed.
 

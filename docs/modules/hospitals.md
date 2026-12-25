@@ -15,3 +15,5 @@
 **Errors:** Field validation (422), duplicate/conflict, forbidden, unavailable/cross-tenant (404/403), stale update conflict, throttling and connectivity failure.
 
 **Acceptance:** Authorized users can list/search/page and perform only contracted mutations; status changes require clear confirmation; records are scoped by server membership; all forms support keyboard and narrow viewports.
+
+**Current implementation status (2026-12-23):** In-memory synthetic UI preview implemented in `frontend/src/features/hospitals/` (listing, search, status filter, pagination, detail dialog, add/edit forms with Zod validation, status confirmation dialog). Facility/department sub-resources, backend persistence, server validation/conflict handling, and tenant-versus-hospital approval remain pending.

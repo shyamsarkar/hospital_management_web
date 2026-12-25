@@ -15,3 +15,5 @@
 **Errors:** Field errors, forbidden, stale/conflicting update, unavailable tenant, network failure. Preserve unsaved form data where safe without persisting sensitive values.
 
 **Acceptance:** Theme supports all three modes and system changes; only authorized settings are editable; saved state is confirmed by backend; no secret/PHI is stored in browser preference state.
+
+**Current implementation status (2026-12-23):** Partial. Local appearance preferences are implemented and tested (light/dark/system switching with persistence of only the non-sensitive `hms.admin.theme` key, plus header/login quick controls). Profile viewing/editing and organization/tenant configuration remain pending backend schemas; the page renders an explicit scaffold card for those deferred capabilities.

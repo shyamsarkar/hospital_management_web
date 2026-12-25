@@ -15,3 +15,5 @@
 **Errors:** Not found/forbidden, already revoked, stale state, MFA required, 409, 422, throttling and network failure. Show whether revocation was server-confirmed.
 
 **Acceptance:** Data is tenant-scoped by backend; revocation clearly warns of impact and follows reauthentication/MFA policy; UI distinguishes pending request from confirmed revoked state.
+
+**Current implementation status (2026-12-23):** In-memory synthetic UI preview implemented in `frontend/src/features/devices/` (listing, search, status/hospital filters, pagination, detail dialog with epoch/sync/license/last-seen presentation, local-preview revocation confirmation). Real device telemetry, license APIs, activation-code generation, and server-confirmed MFA revocation remain pending.

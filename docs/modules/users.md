@@ -15,3 +15,5 @@
 **Errors:** Duplicate identity/membership, invalid assignment, forbidden, cross-tenant, stale update, session expiry, rate limit and network failure.
 
 **Acceptance:** List/search/page uses documented server behavior; mutations are limited by effective permission; deactivation and role changes are confirmed and server-verified; cached user/permission data is invalidated after changes.
+
+**Current implementation status (2026-12-23):** In-memory synthetic UI preview implemented in `frontend/src/features/users/` (listing, search, status/hospital filters, pagination, detail dialog, add/edit forms with Zod validation, status confirmation dialog). Invitations, multi-membership rules, account lifecycle APIs, and permission-cache invalidation remain pending.

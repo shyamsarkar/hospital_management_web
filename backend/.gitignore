@@ -1,0 +1,32 @@
+# See https://help.github.com/articles/ignoring-files for more about ignoring files.
+# Environment files hold local database credentials and must never be committed.
+.env
+.env.*
+!.env.example
+
+# Ignore bundled gems and local Ruby version manager state.
+/.bundle
+/vendor/bundle
+
+# Log files and tmp directories.
+/log/*
+/tmp/*
+!/log/.keep
+!/tmp/.keep
+
+# Local storage for uploaded files (unused in the API backend).
+/storage/*
+!/storage/.keep
+
+# Production secrets and credentials.
+/config/master.key
+/config/credentials/*.key
+
+# Editor and OS noise.
+.DS_Store
+*.swp
+.idea/
+.vscode/
+
+# RSpec example-status persistence.
+/spec/examples.txt

@@ -1,0 +1,28 @@
+# PostgreSQL configuration driven entirely by environment variables.
+#
+# Credentials are NEVER hardcoded. In development and test, copy
+# .env.example to .env and fill in local values (never commit .env).
+# In production, prefer DATABASE_URL or HMS_API_DB_* variables.
+#
+# DATABASE_URL, when set, merges over these values per Rails conventions.
+default: &default
+  adapter: postgresql
+  encoding: unicode
+  pool: <%= ENV.fetch("RAILS_MAX_THREADS", 5) %>
+  checkout_timeout: 5
+  host: <%= ENV.fetch("HMS_API_DB_HOST", "127.0.0.1") %>
+  port: <%= ENV.fetch("HMS_API_DB_PORT", 5432) %>
+  username: <%= ENV["HMS_API_DB_USERNAME"] %>
+  password: <%= ENV["HMS_API_DB_PASSWORD"] %>
+
+development:
+  <<: *default
+  database: <%= ENV.fetch("HMS_API_DB_NAME", "hospital_management_api_development") %>
+
+test:
+  <<: *default
+  database: <%= ENV.fetch("HMS_API_TEST_DB_NAME", "hospital_management_api_test") %>
+
+production:
+  <<: *default
+  database: <%= ENV.fetch("HMS_API_DB_NAME", "hospital_management_api_production") %>
