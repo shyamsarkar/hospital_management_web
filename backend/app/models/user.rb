@@ -1,4 +1,6 @@
 class User < ApplicationRecord
+  has_secure_password validations: false
+
   has_many :hospital_memberships, dependent: :restrict_with_exception
   has_many :hospitals, through: :hospital_memberships
 

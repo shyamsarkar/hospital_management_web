@@ -51,6 +51,8 @@ class CreateIdentityAndHospitalIsolation < ActiveRecord::Migration[8.1]
     create_rls_context_functions
     enable_and_force_row_level_security
     create_row_level_security_policies
+    protect_privileged_fields
+    grant_application_role_access
   end
 
   def down
@@ -59,6 +61,8 @@ class CreateIdentityAndHospitalIsolation < ActiveRecord::Migration[8.1]
     drop_table :users
     drop_table :hospitals
 
+    execute "DROP FUNCTION IF EXISTS hms_protect_role_privileges()"
+    execute "DROP FUNCTION IF EXISTS hms_protect_user_global_role()"
     execute "DROP FUNCTION IF EXISTS hms_is_platform_super_admin()"
     execute "DROP FUNCTION IF EXISTS hms_current_user_id()"
     execute "DROP FUNCTION IF EXISTS hms_current_hospital_id()"
@@ -198,5 +202,73 @@ class CreateIdentityAndHospitalIsolation < ActiveRecord::Migration[8.1]
       FOR DELETE
       USING (hms_is_platform_super_admin());
     SQL
+  end
+
+  def protect_privileged_fields
+    execute <<~SQL
+      CREATE FUNCTION hms_protect_user_global_role()
+      RETURNS trigger
+      LANGUAGE plpgsql
+      AS $$
+      BEGIN
+        IF NOT hms_is_platform_super_admin()
+          AND (
+            (TG_OP = 'INSERT' AND NEW.global_role <> 'none')
+            OR (TG_OP = 'UPDATE' AND NEW.global_role IS DISTINCT FROM OLD.global_role)
+          )
+        THEN
+          RAISE EXCEPTION 'global_role may only be changed by a platform super-admin'
+            USING ERRCODE = '42501';
+        END IF;
+
+        RETURN NEW;
+      END;
+      $$;
+
+      CREATE TRIGGER protect_user_global_role
+      BEFORE INSERT OR UPDATE ON users
+      FOR EACH ROW
+      EXECUTE FUNCTION hms_protect_user_global_role();
+    SQL
+
+    execute <<~SQL
+      CREATE FUNCTION hms_protect_role_privileges()
+      RETURNS trigger
+      LANGUAGE plpgsql
+      AS $$
+      BEGIN
+        IF NOT hms_is_platform_super_admin()
+          AND (
+            (TG_OP = 'INSERT' AND NEW.system)
+            OR (
+              TG_OP = 'UPDATE'
+              AND (
+                NEW.hospital_id IS DISTINCT FROM OLD.hospital_id
+                OR NEW.code IS DISTINCT FROM OLD.code
+                OR NEW.system IS DISTINCT FROM OLD.system
+                OR (OLD.system AND NEW.name IS DISTINCT FROM OLD.name)
+              )
+            )
+          )
+        THEN
+          RAISE EXCEPTION 'privileged role fields may only be changed by a platform super-admin'
+            USING ERRCODE = '42501';
+        END IF;
+
+        RETURN NEW;
+      END;
+      $$;
+
+      CREATE TRIGGER protect_role_privileges
+      BEFORE INSERT OR UPDATE ON roles
+      FOR EACH ROW
+      EXECUTE FUNCTION hms_protect_role_privileges();
+    SQL
+  end
+
+  def grant_application_role_access
+    execute "GRANT USAGE ON SCHEMA public TO hms_api"
+    execute "GRANT SELECT, INSERT, UPDATE, DELETE ON hospitals, users, roles, hospital_memberships TO hms_api"
+    execute "GRANT SELECT ON schema_migrations TO hms_api"
   end
 end

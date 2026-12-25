@@ -1,38 +1,17 @@
-# HMS Web Admin Portal
+# HMS Web
 
-React 19 administration portal for the Hospital Management System's planned Rails control plane. Phase 2 foundation setup and the responsive application shell live in [`frontend/`](frontend/). No live Rails backend integration exists yet.
+Monorepo for the hospital administration portal and its Rails control-plane API.
 
-The portal serves tenant/hospital administrators and platform super administrators through a planned Rails REST API. Clinical workflows and offline-first operation belong to the separate Tauri + Rust + SQLCipher desktop application in `../hospital_management` (not present in this local workspace during Phase 2 setup).
+- [`frontend/`](frontend/): React admin portal.
+- [`backend/`](backend/): Rails API foundation.
 
-## Quick start (Phase 2 shell)
+The backend has no reviewed OpenAPI contract or live portal feature integration yet. Clinical workflows remain in the separate desktop application.
 
-```bash
-cd frontend
-npm install
-npm run dev
-```
+The Rails/PostgreSQL host and development LAN verification are documented in [backend server/network setup](backend/docs/server-network-setup.md). The web client API base URL remains configurable with `VITE_API_BASE_URL`; no live feature endpoints or authentication are implemented.
 
-Available scripts inside `frontend/`:
+## Development
 
-- `npm run dev` — start Vite dev server
-- `npm run typecheck` — strict TypeScript check (`tsconfig.app.json` and `tsconfig.node.json`)
-- `npm run lint` — ESLint check
-- `npm run format` / `npm run format:check` — Prettier formatting
-- `npm run test` — run Vitest unit and component tests once
-- `npm run test:watch` — run Vitest in watch mode
-- `npm run build` — TypeScript project build + Vite production build
-- `npm run preview` — preview production build locally
+- Portal: `cd frontend && npm ci && npm run dev`
+- API: see [backend setup](backend/README.md).
 
-## Start here
-
-1. [Product overview](docs/overview.md)
-2. [Architecture and application boundaries](docs/architecture.md)
-3. [Requirements and module index](docs/requirements.md)
-4. [Frontend architecture](docs/frontend-architecture.md)
-5. [Design system and provisional token status](docs/frontend-design-system.md)
-6. [API dependencies and contract status](docs/frontend-api-integration.md)
-7. [Testing strategy](docs/testing-strategy.md)
-8. [Development roadmap](docs/development-roadmap.md)
-9. [Current progress and open decisions](progress.md)
-
-The sibling `../hospital_management/docs/api-design.md` is a proposed control-plane API reference. The in-monorepo Rails backend currently provides only the foundation API; no generated/reviewed OpenAPI document or portal feature endpoint has been verified. Documented endpoint paths are dependencies, not claims of implementation. Frontend feature integration requires owner approval of a versioned API contract first. See [API integration](docs/frontend-api-integration.md) and [problem.md](problem.md) for details.
+For project status and the next work items, see [progress](progress.md) and the [development roadmap](docs/development-roadmap.md).

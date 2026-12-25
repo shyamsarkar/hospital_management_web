@@ -18,7 +18,7 @@ Passwords are never hardcoded; `.env` (development/test, via dotenv-rails) and e
 
 ## Migration status
 
-The initial approved migration is authored but has not run because no PostgreSQL server is reachable locally. It creates UUID-keyed `hospitals`, global `users`, hospital `roles`, and `hospital_memberships`, along with PostgreSQL RLS policies and transaction-context functions. There is still no real hospital, user, or clinical data, and the seeds file is an explicit no-op. Database-backed model and RLS specs remain pending until PostgreSQL is provisioned.
+The initial UUID schema and subsequent membership-policy/metadata-grant migrations have run in the Docker PostgreSQL 16.11 development and test databases. They create hospitals, global users, hospital roles, and memberships; enforce RLS and transaction-local context; protect global/system role fields; and restrict membership assignment writes to the platform-super-admin context. The seeds file remains a no-op, and the HMS databases contain no hospital, user, or clinical data. The pre-existing Docker databases were not modified.
 
 ## Planned schema principles (pending approval)
 
@@ -26,7 +26,7 @@ The initial approved migration is authored but has not run because no PostgreSQL
 - `hospitals` are the tenant and isolation boundary; there is no branch feature or separate `tenants` table. Facilities/departments will nest under hospitals when approved, and every hospital-scoped table carries `hospital_id` for Row-Level Security keying.
 - `users` global; `hospital_memberships` join table holds `role_id` and scope columns so one user may belong to several hospitals.
 - A database-level composite foreign key ensures a membership's role belongs to the same hospital.
-- The application PostgreSQL role must not be a superuser and must not have `BYPASSRLS`.
+- `hms_api` is the runtime role; it is a non-superuser, has `NOBYPASSRLS`, owns no application tables, and has only required table privileges. `hms_migrator` owns the local databases and performs DDL; it is also non-superuser and has `NOBYPASSRLS`.
 - Money columns stored as integer paise (`*_paise`); no floating-point currency.
 - Audit events append-only with actor, request id, and result; desktop-originated events arrive only through a verified ingestion contract.
 - No PHI in this backend beyond what an approved contract explicitly stores.
@@ -37,4 +37,4 @@ The initial approved migration is authored but has not run because no PostgreSQL
 
 ## Local verification status
 
-No PostgreSQL server was reachable during this milestone (nothing listens on 5432 on this machine), so successful connectivity was NOT tested. The request suite verifies the connected payload via stubs and the disconnected payload (HTTP 503) through the real failed-connection path.
+Rails connected through localhost TCP to Docker PostgreSQL 16.11 as `hms_api`; all migrations are up, and all 26 RSpec examples pass with 0 failures. The RLS examples check `rolsuper=false`, `rolbypassrls=false`, forced RLS on the four identity tables, cross-hospital read/write denial, and the protected global/system/membership fields. The disconnected health path is also covered by the request specs. The original Docker data volume remains mounted; the existing `shyam` database was not changed.

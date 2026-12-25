@@ -33,4 +33,5 @@ This monorepo contains the Rails API foundation in `backend/`. The nearby `hospi
 - [Frontend architecture](frontend-architecture.md)
 - [Design system](frontend-design-system.md)
 - [Authentication](authentication.md), [authorization](authorization.md), [tenancy](multi-tenancy.md)
+- [Synchronization architecture](synchronization-architecture.md)
 - [Development roadmap](development-roadmap.md), [testing](testing-strategy.md), [deployment](deployment.md)

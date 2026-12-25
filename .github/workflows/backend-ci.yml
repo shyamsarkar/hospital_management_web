@@ -40,6 +40,8 @@ jobs:
       HMS_API_DB_USERNAME: hms_api
       HMS_API_DB_PASSWORD: hms_api
       HMS_API_TEST_DB_NAME: hospital_management_api_test
+      HMS_API_MIGRATION_DB_USERNAME: hms_migrator
+      HMS_API_MIGRATION_DB_PASSWORD: hms_migrator
 
     steps:
       - name: Check out repository
@@ -48,7 +50,6 @@ jobs:
       - name: Set up Ruby and Bundler
         uses: ruby/setup-ruby@v1
         with:
-          ruby-version: backend/.ruby-version
           bundler-cache: true
           working-directory: backend
 
@@ -60,13 +61,19 @@ jobs:
           PGPASSWORD: postgres
         run: |
           psql --host 127.0.0.1 --port 5432 --username postgres --dbname postgres --set ON_ERROR_STOP=1 <<'SQL'
-          CREATE ROLE hms_api LOGIN PASSWORD 'hms_api' NOSUPERUSER NOCREATEDB NOBYPASSRLS;
-          CREATE DATABASE hospital_management_api_test OWNER hms_api;
+          CREATE ROLE hms_migrator LOGIN PASSWORD 'hms_migrator' NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOBYPASSRLS;
+          CREATE ROLE hms_api LOGIN PASSWORD 'hms_api' NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOBYPASSRLS;
+          CREATE DATABASE hospital_management_api_test OWNER hms_migrator;
+          GRANT CONNECT ON DATABASE hospital_management_api_test TO hms_api;
           \connect hospital_management_api_test
           CREATE EXTENSION IF NOT EXISTS pgcrypto;
+          GRANT USAGE ON SCHEMA public TO hms_api;
           SQL
 
       - name: Prepare PostgreSQL schema
+        env:
+          HMS_API_DB_USERNAME: hms_migrator
+          HMS_API_DB_PASSWORD: hms_migrator
         run: bin/rails db:prepare
 
       - name: RSpec suite

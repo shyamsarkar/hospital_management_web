@@ -8,11 +8,30 @@ Follow the integrated phase order in [development-roadmap.md](docs/development-r
 
 ## Backend delivery track
 
+- [~] D4.0 Synchronization architecture and versioned draft OpenAPI contract created; no synchronization endpoints or desktop code implemented.
+- [~] D4.0.2 Reconciliation prepared with explicit unresolved desktop-assessment dependencies; no synchronization implementation.
+- [~] D4.0.3 Desktop schema assessment reconciled; initial scope and contract draft updated; D4.1 implementation remains deferred.
+- [~] D4.0.4 Final synchronization decisions proposed and D4.0 contract reconciled; owner approval remains required before D4.1.
+- [ ] D4.0.5 Owner approval register prepared; all owner decisions pending and D4.1 blocked.
+- [~] D4.0.6 Owner-approved initial D4.1 scope recorded. Audit and deferred clinical domains remain excluded; technical implementation gates remain blocked.
+- [~] D4.0.7 D4.1 entity/device/readiness designs documented; exact projections, permissions, idempotency and cursor gates remain unresolved.
+- [~] D4.0.8 Final owner decision pack prepared at [D4.1 Owner Decisions](docs/synchronization-d4.1-owner-decisions.md). It records safe technical recommendations and owner decisions still required; no D4.1 runtime implementation is authorized.
+- [~] D4.0.10 Desktop evidence and central contract reconciliation prepared at [D4.0.10 Reconciliation](docs/synchronization-d4.0.10-reconciliation.md). The D4.0.9 report was unavailable and must be transferred or supplied; no finding was invented. D4.1 remains blocked by exact projections, permissions, device lifecycle, MRN, conflicts and retention/resnapshot decisions.
+- [~] D4.0.11 Final desktop-to-Rails contract reconciliation prepared at [D4.0.11 Final Reconciliation](docs/synchronization-d4.0.11-final-reconciliation.md). The D4.0.9 report was transferred and hash-verified. It confirms local counters, local integer versions, outbox behavior and missing central pull/replay/device/MRN/slot authority. D4.1 remains blocked and not ready for implementation.
+- [~] D4.0.12 Final owner approval proposal prepared at [D4.1 Final Owner Approval Proposal](docs/synchronization-d4.1-final-owner-approval.md). It provides safe technical defaults for all remaining D4.1 decisions without approving them. D4.1 remains blocked.
+- [~] D4.0.13 Final owner proposal amended with receipt/cursor recovery, offline appointment confirmation and transactional overlap rules, desktop source-ID attribution, runtime permission-catalog reinspection, aggregate-scoped versions and staged approval gates. The proposal and gates remain unapproved; D4.1 remains blocked. Documentation only.
+- [~] D4.0.14 Owner explicitly approved the amended D4.1 proposal on 2026-12-25 (approved revision SHA-256 `4e2840a6cc703e8168ef79f146bbf7866836cc28f7eb0ba8ab18d649065e2b12`). Bounded implementation is authorized subject to mandatory engineering reviews; production deployment and deferred domains remain out of scope. Approval recorded only; no implementation.
+- [~] D4.1.1-R2 Owner approved the current amended proposal and Decisions A–D on 2026-12-25. Historical fingerprint remains preserved. At R2, API/OpenAPI review and CI were blocked; the R3 record below supersedes that gate status. Security/schema, reliability and isolated migration rollback reviews passed.
+- [~] D4.1.1-R3 corrected the registration body/query contract, OpenAPI validation and Ruby setup configuration. Full RSpec: 58 examples/0 failures; RuboCop: 62 files/no offenses. Redocly passes both documents with a narrow documented waiver for the no-input CSRF route. The corrected GitHub Actions workflow has not run, so CI remains outstanding and D4.1.2 remains blocked/not authorized. Details: [readiness](docs/synchronization-d4.1-readiness.md), [approval register](docs/synchronization-approval-register.md).
+
+- [~] B2 Authentication/RBAC foundation implemented in the Rails control plane; focused security tests and final role approvals remain in progress.
+
 - [x] B0.1 Confirm Rails API + PostgreSQL as the control plane for multi-tenancy, authentication, authorization, administration, devices, audit, reporting and future desktop synchronization; keep clinical workflows in Tauri.
-- [~] B0.2 Confirmed: hospital is the tenant/isolation boundary, branches are out of scope, users may have memberships in multiple hospitals, super-admin is global, and RLS uses server-derived hospital context. Pending: facility scope, session/CSRF/CORS rules, database provisioning and OpenAPI ownership.
-- [~] B1.1 Backend CI with an ephemeral PostgreSQL 16 service is authored; verify its first GitHub Actions run. Local PostgreSQL provisioning and real database-backed verification remain pending.
+- [~] B0.2 Confirmed: hospital is the tenant/isolation boundary, branches are out of scope, users may have memberships in multiple hospitals, super-admin is global, and RLS uses server-derived hospital context. Pending: facility scope, session/CSRF/CORS rules and OpenAPI ownership.
+- [~] B1.1 Backend CI with an ephemeral PostgreSQL 16 service is authored; its first run failed during Ruby setup. The workflow now relies on setup-ruby discovering `backend/.ruby-version` from its configured backend working directory, but an actual successful workflow run remains outstanding.
+- [x] B1.2 Add dedicated non-superuser runtime/migration roles and isolated HMS databases to the existing Docker cluster, migrate development/test, verify forced RLS, and prepare configurable development LAN binding. PostgreSQL is loopback-only; the existing `shyam` database remains untouched.
 - [ ] B2.1 Publish the initial reviewed OpenAPI slice for auth, current user, hospital context, errors and pagination; provide a reachable test environment.
-- [~] B2.2 Initial hospital-isolation migrations, RLS foundation and cross-hospital database specs authored; execute against PostgreSQL before cookie authentication.
+- [x] B2.2 Initial hospital-isolation migrations and cross-hospital database specs executed against PostgreSQL 16 as the non-superuser application role; cross-hospital reads/writes and privileged-field protections pass. Authentication and endpoint-level authorization remain unimplemented.
 - [ ] B3.1 Deliver hospital/facility, membership/user and role/permission APIs one approved vertical slice at a time, then integrate their portal screens.
 - [ ] B4.1 Define the desktop device-authentication/synchronization contract before implementing device, licensing or sync transport APIs.
 

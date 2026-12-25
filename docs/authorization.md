@@ -1,5 +1,11 @@
 # Authorization
 
+## Implemented B2 foundation
+
+`GET /auth/me` returns the server-derived identity, active memberships, selected hospital and effective permission codes. Authorization is evaluated by membership role plus server context. Unknown permission codes are rejected during role validation and are always denied by the authorizer. UI checks are only presentation.
+
+The catalog is intentionally limited to control-plane and future-domain permission codes; no clinical CRUD endpoint is implemented.
+
 Rails is the authorization authority. The portal may use permission values returned by `GET /auth/me` to hide or disable navigation/actions, but must not treat that UX as a security control. Every API request is independently authorized by Rails.
 
 ## Authorization layers

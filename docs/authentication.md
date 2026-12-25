@@ -1,5 +1,19 @@
 # Authentication and session management
 
+## Implemented B2 model
+
+The Rails control plane uses opaque, server-stored sessions for both clients:
+
+- Web: an `HttpOnly`, `SameSite=Strict` `hms_session` cookie holds an opaque random token. JavaScript never receives or stores the token. Production cookies add `Secure`.
+- Desktop: the login response provides `session_token`; the desktop stores it only in its approved OS/application secure storage and sends `Authorization: Bearer <token>`.
+- The database stores only SHA-256 token digests, never raw tokens.
+- Passwords use BCrypt password digests.
+- Sessions have 12-hour absolute expiry and are revoked immediately on logout. The session record also carries idle-use metadata; future idle-time enforcement may be enabled without changing the API.
+- Sessions are invalid after 30 minutes without authenticated activity. Active authenticated activity refreshes `last_used_at`; activity does not extend absolute 12-hour expiry.
+- `GET /api/v1/auth/csrf` returns a browser CSRF token. Web cookie login/logout send `X-CSRF-Token`; bearer desktop requests do not use CSRF.
+- CORS remains disabled unless `HMS_API_ALLOWED_ORIGINS` contains exact approved origins. Credentialed requests require explicit origins.
+- Login and logout successes/failures are recorded as audit events with source, result and IP metadata. Passwords and raw tokens are redacted/not included.
+
 ## Planned model
 
 The portal uses Rails-managed cookie sessions. The API reference proposes Devise sessions and login/logout/current-user endpoints. Browser JavaScript must never store access or refresh tokens. The backend is responsible for credential verification, cookie issuance, session expiry, revocation and CSRF protection.

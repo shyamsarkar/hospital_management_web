@@ -1,4 +1,5 @@
 require "active_support/core_ext/integer/time"
+require "ipaddr"
 
 Rails.application.configure do
   # Settings specified here will take precedence over config/application.rb.
@@ -47,4 +48,9 @@ Rails.application.configure do
 
   # Enable DNS rebinding protection once the public hostname is approved.
   # config.hosts = [ "api.example.com" ]
+  trusted_proxy_ips = ENV.fetch("HMS_API_TRUSTED_PROXY_IPS", "")
+                         .split(",")
+                         .map(&:strip)
+                         .reject(&:empty?)
+  config.action_dispatch.trusted_proxies = trusted_proxy_ips.map { |address| IPAddr.new(address) }
 end

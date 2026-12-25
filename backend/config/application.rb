@@ -19,10 +19,12 @@ module HospitalManagementApi
     # not contain `.rb` files, or that should not be reloaded or eager loaded.
     config.autoload_lib(ignore: %w[assets tasks])
 
-    # Only loads a smaller set of middleware suitable for API only apps.
-    # Middleware like session, flash, cookies can be added back manually when
-    # cookie-based browser authentication is implemented (Phase 3+).
+    # Cookie middleware is intentionally limited to authentication cookies.
+    # Rails sessions are not used for application authorization state.
     config.api_only = true
+    config.middleware.use ActionDispatch::Cookies
+    config.middleware.use ActionDispatch::Session::CookieStore, key: "_hms_internal"
+    config.middleware.use Rack::Attack
 
     # PostgreSQL policies and functions are part of the tenancy boundary. A
     # Ruby schema dump cannot faithfully represent them, so retain them in

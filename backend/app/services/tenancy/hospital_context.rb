@@ -30,22 +30,28 @@ module Tenancy
       @user_only = user_only
     end
 
-    def with
-      raise ArgumentError, "a block is required" unless block_given?
+    def with(&block)
+      raise ArgumentError, "a block is required" unless block
 
       validate!
       connection = ApplicationRecord.connection
       raise NestedContext, "hospital context must own its database transaction" if connection.transaction_open?
 
-      ApplicationRecord.transaction do
-        apply_local_context(connection)
-        yield
-      ensure
-        clear_local_context(connection)
-      end
+      with_uncached_transaction(connection, &block)
     end
 
     private
+
+    def with_uncached_transaction(connection, &block)
+      ApplicationRecord.uncached do
+        ApplicationRecord.transaction do
+          apply_local_context(connection)
+          block.call
+        ensure
+          clear_local_context(connection)
+        end
+      end
+    end
 
     attr_reader :hospital_id, :user_id
 

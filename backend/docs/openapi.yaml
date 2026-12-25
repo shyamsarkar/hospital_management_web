@@ -1,0 +1,533 @@
+openapi: 3.1.0
+servers:
+  - url: /
+    description: Relative to the deployment host.
+info:
+  title: Hospital Management System Control Plane API
+  version: 0.2.0
+  license:
+    name: Not specified in this API contract
+    identifier: NOASSERTION
+paths:
+  /api/v1/auth/csrf:
+    get:
+      summary: Bootstrap web CSRF protection
+      operationId: getAuthCsrf
+      security: []
+      responses:
+        "200":
+          description: CSRF token and matching browser cookie
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [csrf_token]
+                properties:
+                  csrf_token:
+                    type: string
+  /api/v1/auth/login:
+    post:
+      summary: Create a web or desktop authenticated session
+      operationId: login
+      security: []
+      parameters:
+        - name: X-CSRF-Token
+          in: header
+          required: false
+          schema:
+            type: string
+          description: Required for client_type=web. Copy the value returned by /auth/csrf.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email:
+                  type: string
+                  format: email
+                password:
+                  type: string
+                  format: password
+                client_type:
+                  type: string
+                  enum: [web, desktop]
+                  default: web
+                hospital_id:
+                  type: string
+                  format: uuid
+                  description: Optional context hint validated against active membership.
+      responses:
+        "200":
+          description: |
+            Authenticated identity, selected hospital, memberships and effective permissions.
+            Desktop login (`client_type: desktop`) additionally returns `session_token`.
+            Web login omits `session_token` and establishes the HttpOnly `hms_session` cookie.
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/DesktopLoginResponse"
+                  - $ref: "#/components/schemas/WebLoginResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+  /api/v1/auth/logout:
+    post:
+      summary: Revoke the current session
+      operationId: logout
+      security:
+        - bearerAuth: []
+        - browserCookie: []
+      parameters:
+        - name: X-CSRF-Token
+          in: header
+          required: false
+          schema:
+            type: string
+          description: Required for cookie-authenticated web logout.
+      responses:
+        "200":
+          description: Session revoked
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ok]
+                properties:
+                  ok:
+                    type: boolean
+                    const: true
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+  /api/v1/auth/me:
+    get:
+      summary: Return the current identity and effective context
+      operationId: getCurrentIdentity
+      security:
+        - bearerAuth: []
+        - browserCookie: []
+      parameters:
+        - name: X-Tenant-Id
+          in: header
+          required: false
+          schema:
+            type: string
+            format: uuid
+          description: Optional hospital context hint. Must match an active membership or super-admin scope.
+      responses:
+        "200":
+          description: Current identity
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CurrentIdentity"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+  /api/v1/devices:
+    post:
+      summary: Register a desktop device for the selected hospital
+      operationId: registerDevice
+      description: |
+        Requires an active hospital membership and devices.register permission.
+        X-Tenant-Id is a context hint only and is validated by Rails. Hospital
+        assignment and device_epoch are server-controlled. A new device remains
+        pending_activation until an authorized activation operation succeeds.
+        An identical duplicate returns its existing mapping. Changed facility
+        assignment, or a revoked identity, returns 409. Unknown body properties
+        and registration attributes in the query string are rejected; only JSON
+        body fields supply registration attributes, and the request content type
+        must be application/json. Malformed JSON returns 400.
+        A client_device_id already mapped to another hospital returns a
+        non-disclosing 404.
+        Browser-cookie requests require X-CSRF-Token.
+      x-required-permissions:
+        - devices.register
+      security:
+        - bearerAuth: []
+        - browserCookie: []
+      parameters:
+        - $ref: "#/components/parameters/HospitalContextHint"
+        - $ref: "#/components/parameters/BrowserCsrfToken"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DeviceRegistrationRequest"
+      responses:
+        "201":
+          description: New device registration created in pending_activation state
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DeviceResponse"
+        "200":
+          description: Idempotent duplicate with matching assignment; existing mapping returned unchanged
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DeviceResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+  /api/v1/devices/{device_id}/activate:
+    patch:
+      summary: Activate a pending desktop device
+      operationId: activateDevice
+      x-required-permissions:
+        - devices.update
+      security:
+        - bearerAuth: []
+        - browserCookie: []
+      parameters:
+        - $ref: "#/components/parameters/DeviceId"
+        - $ref: "#/components/parameters/HospitalContextHint"
+        - $ref: "#/components/parameters/BrowserCsrfToken"
+      responses:
+        "200":
+          description: Device activated or already active
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DeviceResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+  /api/v1/devices/{device_id}/revoke:
+    patch:
+      summary: Revoke a pending or active desktop device
+      operationId: revokeDevice
+      description: Revocation is terminal in this milestone; reactivation requires a future separately approved workflow.
+      x-required-permissions:
+        - devices.revoke
+      security:
+        - bearerAuth: []
+        - browserCookie: []
+      parameters:
+        - $ref: "#/components/parameters/DeviceId"
+        - $ref: "#/components/parameters/HospitalContextHint"
+        - $ref: "#/components/parameters/BrowserCsrfToken"
+      responses:
+        "200":
+          description: Device revoked or already revoked
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DeviceResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+components:
+  parameters:
+    HospitalContextHint:
+      name: X-Tenant-Id
+      in: header
+      required: false
+      schema:
+        type: string
+        format: uuid
+      description: Optional hospital context hint; Rails verifies active membership and permission.
+    BrowserCsrfToken:
+      name: X-CSRF-Token
+      in: header
+      required: false
+      schema:
+        type: string
+      description: Required for unsafe requests authenticated with the browser cookie.
+    DeviceId:
+      name: device_id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      description: Desktop opaque session token.
+    browserCookie:
+      type: apiKey
+      in: cookie
+      name: hms_session
+      description: HttpOnly browser session cookie.
+  responses:
+    BadRequest:
+      description: The request body is malformed
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorEnvelope"
+    Unauthorized:
+      description: Missing, expired or revoked session
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorEnvelope"
+    Forbidden:
+      description: CSRF failure or denied hospital/permission context
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorEnvelope"
+    NotFound:
+      description: Resource not found in the authorized hospital context
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorEnvelope"
+    Conflict:
+      description: Invalid or terminal device lifecycle transition
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorEnvelope"
+    TooManyRequests:
+      description: Login throttling limit exceeded
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorEnvelope"
+    ValidationError:
+      description: Request parameters fail required-format validation
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorEnvelope"
+  schemas:
+    DesktopLoginResponse:
+      allOf:
+        - $ref: "#/components/schemas/CurrentIdentity"
+        - type: object
+          required: [session_token]
+          properties:
+            session_token:
+              type: string
+              description: Opaque bearer session token for desktop API authentication. Do not log or expose it through browser storage.
+    WebLoginResponse:
+      allOf:
+        - $ref: "#/components/schemas/CurrentIdentity"
+        - type: object
+          description: Web login response. The opaque session token is delivered only through the HttpOnly hms_session cookie.
+    ErrorEnvelope:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message, request_id]
+          properties:
+            code:
+              type: string
+            message:
+              type: string
+            request_id:
+              type: string
+    CurrentIdentity:
+      type: object
+      required: [user, hospital, memberships, permissions]
+      properties:
+        user:
+          type: object
+          required: [id, email, global_role]
+          properties:
+            id:
+              type: string
+              format: uuid
+            email:
+              type: string
+            global_role:
+              type: string
+              enum: [none, super_admin]
+        hospital:
+          type: [object, "null"]
+          required: [id, name]
+          properties:
+            id:
+              type: string
+              format: uuid
+            name:
+              type: string
+        memberships:
+          type: array
+          items:
+            type: object
+            required: [hospital, role, status]
+            properties:
+              hospital:
+                type: object
+              role:
+                type: object
+              status:
+                type: string
+                enum: [active, inactive]
+        permissions:
+          type: array
+          items:
+            type: string
+            enum:
+              - hospitals.read
+              - hospitals.create
+              - hospitals.update
+              - hospitals.manage_status
+              - users.read
+              - users.create
+              - users.update
+              - users.activate
+              - users.deactivate
+              - memberships.read
+              - memberships.create
+              - memberships.update
+              - memberships.revoke
+              - patients.read
+              - patients.create
+              - patients.update
+              - patients.archive
+              - appointments.read
+              - appointments.create
+              - appointments.update
+              - appointments.cancel
+              - consultations.read
+              - consultations.create
+              - consultations.update
+              - consultations.finalize
+              - prescriptions.read
+              - prescriptions.create
+              - prescriptions.update
+              - prescriptions.dispense
+              - laboratory.read
+              - laboratory.create
+              - laboratory.update
+              - laboratory.release
+              - pharmacy.read
+              - pharmacy.create
+              - pharmacy.update
+              - pharmacy.dispense
+              - billing.read
+              - billing.create
+              - billing.update
+              - billing.refund
+              - ipd.read
+              - ipd.create
+              - ipd.update
+              - ipd.discharge
+              - devices.read
+              - devices.register
+              - devices.update
+              - devices.revoke
+              - synchronization.read
+              - synchronization.retry
+              - synchronization.conflict_resolution
+              - reports.read
+              - reports.export
+              - audit_logs.read
+              - audit_logs.export
+              - settings.read
+              - settings.update
+    DeviceRegistrationRequest:
+      type: object
+      additionalProperties: false
+      required: [client_device_id, label, platform, application_version]
+      properties:
+        client_device_id:
+          type: string
+          format: uuid
+          description: Stable desktop UUID. It is not a hospital assignment or server device ID.
+        facility_id:
+          type: [string, "null"]
+          format: uuid
+          description: Optional server-provisioned facility UUID in the selected hospital.
+        label:
+          type: string
+          minLength: 1
+          maxLength: 120
+        platform:
+          type: string
+          minLength: 1
+          maxLength: 50
+        application_version:
+          type: string
+          minLength: 1
+          maxLength: 80
+    DeviceResponse:
+      type: object
+      required: [device]
+      properties:
+        device:
+          type: object
+          required:
+            - device_id
+            - client_device_id
+            - hospital_id
+            - facility_id
+            - label
+            - platform
+            - application_version
+            - device_epoch
+            - status
+          properties:
+            device_id:
+              type: string
+              format: uuid
+              description: Server-issued device identity used by future synchronization requests.
+            client_device_id:
+              type: string
+              format: uuid
+            hospital_id:
+              type: string
+              format: uuid
+            facility_id:
+              type: [string, "null"]
+              format: uuid
+            label:
+              type: string
+            platform:
+              type: string
+            application_version:
+              type: string
+            device_epoch:
+              type: integer
+              minimum: 1
+              description: Server-assigned fencing epoch.
+            status:
+              type: string
+              enum: [pending_activation, active, revoked]
+            activated_at:
+              type: [string, "null"]
+              format: date-time
+            revoked_at:
+              type: [string, "null"]
+              format: date-time

@@ -7,11 +7,9 @@ abort("The Rails environment is running in production mode!") if Rails.env.produ
 require "rspec/rails"
 
 # Disable ActiveRecord fixture/transaction support after rspec-rails defines
-# these settings but before any example groups load. This milestone has no
-# table-backed examples; the suite must stay runnable on machines without a
-# reachable PostgreSQL server (fixture setup would otherwise pin a database
-# connection for every example and fail them all).
-# Re-enable these flags when model/database-backed specs are introduced.
+# these settings but before any example groups load. Database-backed examples
+# manage their own server context and cleanup, while the suite remains runnable
+# without PostgreSQL.
 RSpec.configure do |config|
   config.use_active_record = false
   config.use_transactional_fixtures = false
@@ -60,17 +58,13 @@ ActiveSupport.on_load(:active_record_fixtures) { prepend SkipFixturesWithoutActi
 #
 # Rails.root.glob('spec/support/**/*.rb').sort_by(&:to_s).each { |f| require f }
 
-# Ensures that the test database schema matches the current schema file.
-# If there are pending migrations it will invoke `db:test:prepare` to
-# recreate the test database by loading the schema.
-# When PostgreSQL is not reachable locally, schema maintenance is skipped
-# with a note instead of aborting; request specs still run and the health
-# endpoint exercises the real connection-failure path.
+# Check for pending migrations without automatically loading or purging the
+# test database. Provision and migrate it with the migration role first.
 begin
-  ActiveRecord::Migration.maintain_test_schema!
+  ActiveRecord::Migration.check_all_pending!
 rescue ActiveRecord::PendingMigrationError => e
   abort e.to_s.strip
-rescue ActiveRecord::ActiveRecordError, PG::Error => e
+rescue ActiveRecord::DatabaseConnectionError, PG::ConnectionBad => e
   puts "NOTE: PostgreSQL unavailable (#{e.class.name}); test-schema maintenance skipped."
 end
 RSpec.configure(&:filter_rails_from_backtrace!)

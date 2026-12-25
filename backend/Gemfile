@@ -11,11 +11,17 @@ gem "puma", ">= 5.0"
 
 gem "tzinfo-data", platforms: %i[windows jruby]
 
+# BCrypt password hashing for central identity.
+gem "bcrypt", "~> 3.1"
+
 # Reduces boot times through caching; required in config/boot.rb.
 gem "bootsnap", require: false
 
 # Cross-origin requests from the approved web admin portal origins.
 gem "rack-cors"
+
+# Login throttling with IP and account keys.
+gem "rack-attack"
 
 group :development, :test do
   # See https://guides.rubyonrails.org/debugging_rails_applications.html#debugging-with-the-debug-gem

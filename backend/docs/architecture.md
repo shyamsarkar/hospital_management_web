@@ -58,11 +58,13 @@ The distinctions below are architectural requirements, not final product decisio
 - **Hospital administrator**: operates inside one membership scope. A hospital admin must not gain platform powers such as plan changes.
 - Enforcement is server-side only; the frontend mirrors permissions for UX and never acts as authority.
 
-### Isolation strategy (migration authored; not database-verified yet)
+### Isolation strategy (database-backed foundation verified locally)
 
 PostgreSQL Row-Level Security is keyed on a transaction-local `app.current_hospital_id` set only by `Tenancy::HospitalContext` after server-side authentication/authorization. `app.current_user_id` permits only the signed-in user and their own memberships to be read while Rails derives a hospital selection; `app.is_platform_super_admin` permits the separately authorized global path. The client never sets these values; `X-Tenant-Id` is not authority. The migration forces RLS for `hospitals`, `users`, `roles`, and `hospital_memberships` so an omitted application query scope does not disclose another hospital's records.
 
-The application database role must not be a PostgreSQL superuser and must not have `BYPASSRLS`; both bypass policies. The migration has not run locally because PostgreSQL is not available, so isolation is not yet verified until database-backed tests cover denied cross-hospital reads and mutations.
+The `hms_api` runtime role is a non-superuser, has `NOBYPASSRLS`, and owns no application tables. Local PostgreSQL-backed RSpec verifies forced RLS, denied cross-hospital reads/writes, and denial of global/system-role and membership assignment changes from a hospital context. The `hms_migrator` role owns local databases and runs migrations separately.
+
+This verifies the RLS foundation only. Authentication and endpoint-level RBAC do not exist yet; trusted Rails code must verify identity/permissions before setting the server-only context. The app role can access the database but must never derive authority from a client-supplied tenant id.
 
 ## Desktop synchronization (future)
 

@@ -5,11 +5,11 @@
 - **Minimal framework surface**: API-only Rails with Action Mailer, Action Cable, Active Storage, Action Mailbox, and Action Text railties removed, shrinking the attack surface.
 - **Centralized error envelopes**: every failure returns `{"error":{"code","message","request_id"}}` without stack traces, environment details, or connection information; unexpected exceptions are logged server-side with the request id only.
 - **CORS allowlist**: `rack-cors` middleware is installed only when `HMS_API_ALLOWED_ORIGINS` names exact approved portal origins, with credentialed access limited to `/api/*`. Empty variable ⇒ middleware absent ⇒ no cross-origin access.
-- **Credential hygiene**: database credentials come exclusively from environment variables or `DATABASE_URL`; `.env*` files are gitignored except `.env.example`, which contains placeholders only.
+- **Credential hygiene**: database credentials come exclusively from environment variables or `DATABASE_URL`; `.env*` files are gitignored except `.env.example`, which contains placeholders only. The tracked `credentials.yml.enc` decrypts to a `secret_key_base`; its local master key is ignored, untracked, and absent from Git history. Do not rotate it without a recovery plan. Production must receive `SECRET_KEY_BASE` (and `RAILS_MASTER_KEY` only when encrypted credentials are used) from a secret manager/environment injection.
 - **No seeded accounts**: `db/seeds.rb` is an explicit no-op; no default administrator exists and none may be created.
 - **Transport security**: production forces SSL with HSTS-style secure cookies and exempts only the health endpoints from the HTTP-to-HTTPS redirect.
 - **No fake authentication**: no login route, session, or token exists; the health endpoint is deliberately the only public API route.
-- **Hospital-isolation migration (not database-verified)**: the authored migration uses forced PostgreSQL Row-Level Security for hospitals, users, hospital roles and memberships. `Tenancy::HospitalContext` sets transaction-local, server-derived hospital/user/super-admin settings; the browser never supplies them. This cannot be claimed as enforced until the migration runs and cross-hospital tests pass against PostgreSQL.
+- **Hospital-isolation foundation (verified locally)**: forced PostgreSQL RLS is enabled for hospitals, users, roles, and memberships. The `hms_api` role is a non-superuser with `NOBYPASSRLS`; database-backed tests as that role verify cross-hospital denial and protected global/system/membership fields. This is not end-to-end authorization: `Tenancy::HospitalContext` trusts Rails to set its transaction-local context, while authentication and endpoint-level RBAC remain unimplemented.
 
 ## Planned, requiring owner approval before implementation
 
@@ -23,4 +23,4 @@
 
 ## Explicit non-goals for this milestone
 
-No authentication, RBAC, verified hospital-isolation enforcement, hospital/user CRUD, clinical modules, or sync transport exists. Any documentation elsewhere that implies otherwise is describing planned architecture, not implemented behavior.
+No authentication, endpoint-level RBAC, hospital/user CRUD, clinical modules, or sync transport exists. Database-level tenant isolation is verified only for the current schema/policies; do not imply authenticated user-level authorization is implemented.

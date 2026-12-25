@@ -2,54 +2,57 @@
 
 ## Prerequisites
 
-- Ruby 4.0.1 (see `.ruby-version`; managed here via asdf).
-- Bundler 4.0.6.
-- PostgreSQL client 16.x, plus a reachable PostgreSQL server for database work.
-- Bundled gems: `bundle install` (rails 8.1.4, pg 1.7.1, puma, rack-cors, rspec-rails 8.1.1, rubocop 1.93.0, rubocop-rails, dotenv-rails).
+- Ruby 4.0.1 (`.ruby-version`) and Bundler 4.0.6.
+- PostgreSQL 16.x server and client.
+- Bundled gems (Rails 8.1.4.1, `pg`, Puma, RSpec, RuboCop, dotenv-rails).
 
-## Environment
+## Environment and database roles
 
-```bash
-cp .env.example .env
-# edit HMS_API_DB_* values for your local PostgreSQL server
-```
+Never replace an existing `.env`. For a new local checkout, copy `.env.example`, set permissions to `0600`, and fill in the runtime and migration-role credentials using a secure local method. Do not commit `.env`.
 
-Never commit `.env`. Production should use `DATABASE_URL` or managed secrets instead.
+- `hms_api` is the Rails runtime role: `NOSUPERUSER`, `NOBYPASSRLS`, no database ownership, only required DML on domain tables and read access to Rails metadata.
+- `hms_migrator` owns the development/test databases and runs schema migrations. It is also a non-superuser and has `NOBYPASSRLS`.
+- Production secrets belong in a secret manager or injected environment variables. Do not use frontend `VITE_*` variables for secrets.
+
+See [server/network setup](server-network-setup.md) for role provisioning, secure migration commands, host-specific network details, and transport requirements.
 
 ## Database workflow
 
-```bash
-bin/rails db:create            # create development/test databases (needs reachable server)
-bin/rails db:prepare           # create and load/migrate as needed
-bin/rails db:migrate           # apply new migrations (none exist yet)
-bin/rails db:rollback STEP=1   # revert the latest migration
-```
-
-Without a reachable server these commands fail with a connection error; that is expected on machines that only run the lint/test suite.
-
-## Running the API
+The migration credentials are kept separate from the runtime credentials. Run schema changes explicitly as `hms_migrator`:
 
 ```bash
-bin/rails server               # http://localhost:3000
-curl -i http://localhost:3000/api/v1/health
+set -a
+. ./.env
+set +a
+HMS_API_DB_USERNAME="$HMS_API_MIGRATION_DB_USERNAME" \
+HMS_API_DB_PASSWORD="$HMS_API_MIGRATION_DB_PASSWORD" \
+  RAILS_ENV=development bin/rails db:migrate
+HMS_API_DB_USERNAME="$HMS_API_MIGRATION_DB_USERNAME" \
+HMS_API_DB_PASSWORD="$HMS_API_MIGRATION_DB_PASSWORD" \
+  RAILS_ENV=test bin/rails db:migrate
 ```
 
-`database.status: "connected"` with HTTP 200 proves real connectivity; anything else means the server or database is not reachable.
+Do not run schema-changing or purge tasks with the runtime role. RSpec only checks migration status; it never creates, purges, or reloads databases automatically.
+
+## Running and checking the API
+
+```bash
+bin/rails server
+curl -i http://127.0.0.1:3000/api/v1/health
+```
+
+`database.status: "connected"` with HTTP 200 proves Rails can connect to PostgreSQL. LAN binding and firewall guidance are in [server/network setup](server-network-setup.md).
 
 ## Quality commands
 
 ```bash
-bundle exec rspec               # full suite (database-backed examples run once PostgreSQL is available)
-bundle exec rubocop             # style + Rails cops, configured in .rubocop.yml
+bundle exec rspec
+bundle exec rubocop
 ```
 
-The suite is designed to run without a reachable PostgreSQL server:
-
-- `spec/rails_helper.rb` skips test-schema maintenance with a console note when the server is unreachable.
-- ActiveRecord fixture/transaction support is disabled until model specs exist; a documented shim neutralizes rspec-rails fixture setup/teardown while disabled.
-- The health request spec asserts the connected payload via stubs, the disconnected payload (HTTP 503) through the real failed connection, and that responses never contain credentials or `postgres://` URLs.
+The RSpec suite can run without PostgreSQL; database-backed examples are marked pending in that case. When PostgreSQL is available, all database-backed tests run through `hms_api` and assert its role attributes and enforced RLS behavior.
 
 ## Repository boundaries
 
-- `../frontend` — React admin portal inside this same monorepo (shared Git history; keep commits scoped to one side per task).
-- Desktop Tauri application — clinical system of record; no transport is wired yet.
+- `../frontend` — React admin portal inside this monorepo; its API base URL is configurable with `VITE_API_BASE_URL`.
+- The separate desktop application remains the clinical system of record; no transport is wired yet.

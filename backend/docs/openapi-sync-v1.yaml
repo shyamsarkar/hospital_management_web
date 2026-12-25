@@ -1,0 +1,612 @@
+openapi: 3.1.0
+servers:
+  - url: /
+    description: Relative host placeholder; this draft's synchronization operations are not implemented.
+info:
+  title: HMS Desktop Synchronization API
+  version: 1.0.0-draft
+  license:
+    name: Not specified in this API contract
+    identifier: NOASSERTION
+  description: |
+    D4.0 proposed contract. No synchronization endpoint is implemented.
+    Desktop Bearer authentication uses the existing authentication contract.
+paths:
+  /api/v1/sync/changes:upload:
+    post:
+      operationId: uploadSynchronizationChanges
+      summary: Upload one durable batch of offline desktop changes
+      description: |
+        Required permission is unresolved for D4.0.
+        No synchronization upload permission is currently defined in the implementation catalog.
+        Recommended D4.1 implementation: add synchronization.upload and require it plus
+        the entity-specific permission for every uploaded aggregate.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema:
+            type: string
+            pattern: "^synchronization-v1:[0-9a-fA-F-]{36}$"
+        - name: X-Tenant-Id
+          in: header
+          required: false
+          schema:
+            type: string
+            format: uuid
+          description: Context hint only; membership and hospital scope are server-derived.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UploadRequest"
+            examples:
+              syntheticUpload:
+                summary: Synthetic offline change
+                value:
+                  hospital_id: "22222222-2222-2222-2222-222222222222"
+                  device_id: "33333333-3333-3333-3333-333333333333"
+                  device_epoch: 1
+                  batch_id: "44444444-4444-4444-4444-444444444444"
+                  schema_version: 1
+                  changes:
+                    - change_id: "55555555-5555-5555-5555-555555555555"
+                      entity_type: "synthetic_entity"
+                      entity_id: "66666666-6666-6666-6666-666666666666"
+                      operation: "upsert"
+                      local_version: 3
+                      base_server_version: "synthetic-server-version"
+                      payload:
+                        display_name: "Synthetic offline value"
+                      created_at: "2026-12-25T12:00:00Z"
+              patientAggregate:
+                summary: Proposed patient aggregate based on the verified desktop patient table
+                value:
+                  hospital_id: "22222222-2222-2222-2222-222222222222"
+                  device_id: "33333333-3333-3333-3333-333333333333"
+                  device_epoch: 1
+                  batch_id: "44444444-4444-4444-4444-444444444444"
+                  schema_version: 1
+                  changes:
+                    - change_id: "55555555-5555-5555-5555-555555555555"
+                      entity_type: "patient_aggregate"
+                      entity_id: "66666666-6666-6666-6666-666666666666"
+                      operation: "upsert"
+                      local_version: 17
+                      base_server_version: "proposed-server-version-16"
+                      payload:
+                        mrn: "MRN-SYNTHETIC-001"
+                        full_name: "Synthetic Patient"
+                        phone: "555-0100"
+                        date_of_birth: "1990-01-01"
+                        sex: "X"
+                        address: "Synthetic address"
+                        emergency_contact: "Synthetic contact"
+                        blood_group: "O+"
+                        allergies: "Synthetic allergy"
+                        deleted: false
+                        _field_schema_status: "proposed; exact Rails projection unresolved"
+                      created_at: "2026-12-25T12:00:00Z"
+      responses:
+        "200":
+          description: Batch processed; inspect per-change results
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UploadResponse"
+              example:
+                batch_id: "44444444-4444-4444-4444-444444444444"
+                received_at: "2026-12-25T12:01:00Z"
+                results:
+                  - change_id: "55555555-5555-5555-5555-555555555555"
+                    status: "acknowledged"
+                    server_version: "synthetic-server-version-17"
+                    acknowledged_at: "2026-12-25T12:01:00Z"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/ConflictOrIdempotency"
+          description: |
+            May represent a server conflict or a reused Idempotency-Key.
+            Billing idempotency behavior remains proposed.
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "503":
+          $ref: "#/components/responses/Unavailable"
+  /api/v1/sync/changes:pull:
+    get:
+      operationId: pullSynchronizationChanges
+      summary: Retrieve server changes after an opaque cursor
+      x-required-permissions:
+        - synchronization.read
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: X-Tenant-Id
+          in: header
+          required: false
+          schema:
+            type: string
+            format: uuid
+        - name: cursor
+          in: query
+          required: false
+          schema:
+            type: string
+            maxLength: 1024
+          description: Opaque server cursor; omit for the first pull.
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+            default: 200
+      responses:
+        "200":
+          description: Ordered server changes
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PullResponse"
+              example:
+                changes:
+                  - change_id: "77777777-7777-7777-7777-777777777777"
+                    entity_type: "synthetic_entity"
+                    entity_id: "66666666-6666-6666-6666-666666666666"
+                    operation: "upsert"
+                    server_version: "synthetic-server-version-2"
+                    occurred_at: "2026-12-25T12:01:00Z"
+                    payload:
+                      display_name: "Synthetic server value"
+                next_cursor: "synthetic-opaque-cursor"
+                has_more: false
+                as_of: "2026-12-25T12:01:05Z"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "410":
+          $ref: "#/components/responses/CursorExpired"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "503":
+          $ref: "#/components/responses/Unavailable"
+  /api/v1/sync/status:
+    get:
+      operationId: getSynchronizationStatus
+      summary: Retrieve synchronization status for the current hospital and device
+      x-required-permissions:
+        - synchronization.read
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: X-Tenant-Id
+          in: header
+          required: false
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Status snapshot
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StatusResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+  /api/v1/sync/conflicts/{conflict_id}:
+    get:
+      operationId: getSynchronizationConflict
+      summary: Retrieve a synchronization conflict
+      x-required-permissions:
+        - synchronization.read
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: conflict_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: X-Tenant-Id
+          in: header
+          required: false
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Conflict detail
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Conflict"
+              example:
+                conflict_id: "88888888-8888-8888-8888-888888888888"
+                entity_type: "appointment"
+                entity_id: "99999999-9999-9999-9999-999999999999"
+                local_version: 5
+                base_server_version: "synthetic-appointment-server-4"
+                server_version: "synthetic-appointment-server-5"
+                server_value:
+                  appointment_code: "APT-SYNTHETIC-001"
+                  appointment_date: "2026-12-26"
+                  start_minute: 540
+                  duration_minutes: 30
+                  status: "confirmed"
+                  patient_id: "66666666-6666-6666-6666-666666666666"
+                  provider_id: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"
+                client_value:
+                  appointment_code: "APT-SYNTHETIC-001"
+                  appointment_date: "2026-12-26"
+                  start_minute: 540
+                  duration_minutes: 30
+                  status: "cancelled"
+                  patient_id: "66666666-6666-6666-6666-666666666666"
+                  provider_id: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"
+                reason: "appointment_slot_or_lifecycle_conflict"
+                status: "open"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /api/v1/sync/conflicts/{conflict_id}:resolve:
+    post:
+      operationId: resolveSynchronizationConflict
+      summary: Apply an explicitly authorized conflict resolution
+      x-required-permissions:
+        - synchronization.conflict_resolution
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: conflict_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema:
+            type: string
+            pattern: "^synchronization-v1:[0-9a-fA-F-]{36}$"
+        - name: X-Tenant-Id
+          in: header
+          required: false
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ResolveConflictRequest"
+      responses:
+        "200":
+          description: Resolution accepted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ResolveConflictResponse"
+              example:
+                conflict_id: "88888888-8888-8888-8888-888888888888"
+                status: "resolved"
+                server_version: "synthetic-server-version-3"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/ConflictOrIdempotency"
+        "404":
+          $ref: "#/components/responses/NotFound"
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      description: Existing desktop bearer session token.
+  responses:
+    BadRequest:
+      description: Batch or query validation failed
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorEnvelope"
+    Unauthorized:
+      description: Missing, expired or revoked session
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorEnvelope"
+    Forbidden:
+      description: Hospital or permission denied
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorEnvelope"
+    ConflictOrIdempotency:
+      description: A change conflicts or an idempotency key is reused incorrectly
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorEnvelope"
+          examples:
+            billingIdempotencyMismatch:
+              summary: Proposed billing idempotency reuse response
+              value:
+                error:
+                  code: "idempotency_key_reused"
+                  message: "This idempotency key was already used for a different request."
+                  request_id: "synthetic-request-id"
+            appointmentConflict:
+              summary: Appointment slot conflict
+              value:
+                error:
+                  code: "appointment_slot_conflict"
+                  message: "The appointment slot is no longer available."
+                  request_id: "synthetic-request-id"
+    CursorExpired:
+      description: Opaque cursor is expired or requires a resnapshot
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorEnvelope"
+    NotFound:
+      description: Conflict or resource is unavailable in the verified context
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorEnvelope"
+    RateLimited:
+      description: Retry after the server-provided time
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorEnvelope"
+    Unavailable:
+      description: Synchronization service is temporarily unavailable
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorEnvelope"
+  schemas:
+    UploadRequest:
+      type: object
+      required: [hospital_id, device_id, device_epoch, batch_id, schema_version, changes]
+      properties:
+        hospital_id:
+          type: string
+          format: uuid
+          description: Context hint; never authorization authority.
+        device_id:
+          type: string
+          format: uuid
+        device_epoch:
+          type: integer
+          minimum: 1
+        batch_id:
+          type: string
+          format: uuid
+        schema_version:
+          type: integer
+          minimum: 1
+        changes:
+          type: array
+          minItems: 1
+          maxItems: 100
+          items:
+            $ref: "#/components/schemas/Change"
+    Change:
+      type: object
+      required: [change_id, entity_type, entity_id, operation, local_version]
+      properties:
+        change_id:
+          type: string
+          format: uuid
+        entity_type:
+          type: string
+          maxLength: 100
+          description: Allowlisted server-owned entity identifier.
+        entity_id:
+          type: string
+          format: uuid
+        operation:
+          type: string
+          enum: [upsert, delete]
+        local_version:
+          type: integer
+          minimum: 0
+        base_server_version:
+          type: [string, "null"]
+          maxLength: 256
+        payload:
+          type: object
+          additionalProperties: true
+        created_at:
+          type: string
+          format: date-time
+    UploadResponse:
+      type: object
+      required: [batch_id, received_at, results]
+      properties:
+        batch_id:
+          type: string
+          format: uuid
+        received_at:
+          type: string
+          format: date-time
+        results:
+          type: array
+          items:
+            $ref: "#/components/schemas/ChangeResult"
+    ChangeResult:
+      type: object
+      required: [change_id, status]
+      properties:
+        change_id:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum: [acknowledged, conflict, rejected]
+        server_version:
+          type: string
+        acknowledged_at:
+          type: string
+          format: date-time
+        conflict_id:
+          type: string
+          format: uuid
+        error:
+          $ref: "#/components/schemas/ErrorDetail"
+    PullResponse:
+      type: object
+      required: [changes, next_cursor, has_more, as_of]
+      properties:
+        changes:
+          type: array
+          maxItems: 200
+          items:
+            $ref: "#/components/schemas/ServerChange"
+        next_cursor:
+          type: string
+        has_more:
+          type: boolean
+        as_of:
+          type: string
+          format: date-time
+    ServerChange:
+      type: object
+      required: [change_id, entity_type, entity_id, operation, server_version, occurred_at]
+      properties:
+        change_id:
+          type: string
+          format: uuid
+        entity_type:
+          type: string
+          maxLength: 100
+        entity_id:
+          type: string
+          format: uuid
+        operation:
+          type: string
+          enum: [upsert, delete]
+        server_version:
+          type: string
+        occurred_at:
+          type: string
+          format: date-time
+        payload:
+          type: object
+          additionalProperties: true
+    Conflict:
+      type: object
+      required: [conflict_id, entity_type, entity_id, local_version, base_server_version, server_version, server_value, client_value, reason, status]
+      properties:
+        conflict_id:
+          type: string
+          format: uuid
+        entity_type:
+          type: string
+        entity_id:
+          type: string
+          format: uuid
+        local_version:
+          type: integer
+          minimum: 0
+        base_server_version:
+          type: string
+        server_version:
+          type: string
+        server_value:
+          type: object
+          additionalProperties: true
+        client_value:
+          type: object
+          additionalProperties: true
+        reason:
+          type: string
+        status:
+          type: string
+          enum: [open, resolved, rejected]
+    ResolveConflictRequest:
+      type: object
+      required: [resolution, resolved_value]
+      properties:
+        resolution:
+          type: string
+          enum: [accept_server, accept_client, merge]
+        resolved_value:
+          type: object
+          additionalProperties: true
+    ResolveConflictResponse:
+      type: object
+      required: [conflict_id, status, server_version]
+      properties:
+        conflict_id:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum: [resolved, rejected]
+        server_version:
+          type: string
+    StatusResponse:
+      type: object
+      required: [device_id, hospital_id, as_of, pending_server_changes, open_conflicts]
+      properties:
+        device_id:
+          type: string
+          format: uuid
+        hospital_id:
+          type: string
+          format: uuid
+        as_of:
+          type: string
+          format: date-time
+        pending_server_changes:
+          type: integer
+          minimum: 0
+        open_conflicts:
+          type: integer
+          minimum: 0
+    ErrorEnvelope:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message, request_id]
+          properties:
+            code:
+              type: string
+            message:
+              type: string
+            request_id:
+              type: string
+    ErrorDetail:
+      type: object
+      required: [code, message]
+      properties:
+        code:
+          type: string
+        message:
+          type: string
