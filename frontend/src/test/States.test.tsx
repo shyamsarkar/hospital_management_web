@@ -7,6 +7,9 @@ import { EmptyState } from "@/components/EmptyState";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { ProtectedRoute } from "@/components/ProtectedRoute";
 import { MockDataBanner } from "@/components/MockDataBanner";
+import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { AuthContext } from "@/app/providers/AuthProvider";
+import { createTestAuthValue } from "./testUtils";
 
 function ThrowingChild(): never {
   throw new Error("Simulated render crash");
@@ -74,16 +77,49 @@ describe("Reusable UI state components", () => {
     spy.mockRestore();
   });
 
-  it("renders ProtectedRoute placeholder notice alongside children", () => {
-    render(
-      <ProtectedRoute routeLabel="Devices">
-        <div>Module content</div>
-      </ProtectedRoute>,
+  it("renders ProtectedRoute children when authenticated and redirects when unauthenticated", () => {
+    const { rerender } = render(
+      <AuthContext.Provider value={createTestAuthValue()}>
+        <MemoryRouter initialEntries={["/devices"]}>
+          <Routes>
+            <Route path="/login" element={<div>Login screen</div>} />
+            <Route
+              path="/devices"
+              element={
+                <ProtectedRoute routeLabel="Devices" requiredPermission="devices.read">
+                  <div>Module content</div>
+                </ProtectedRoute>
+              }
+            />
+          </Routes>
+        </MemoryRouter>
+      </AuthContext.Provider>,
     );
 
-    expect(screen.getByRole("note")).toBeInTheDocument();
-    expect(screen.getByText(/Devices/)).toBeInTheDocument();
     expect(screen.getByText("Module content")).toBeInTheDocument();
+
+    rerender(
+      <AuthContext.Provider
+        value={createTestAuthValue({ status: "unauthenticated", identity: null, hospitals: [] })}
+      >
+        <MemoryRouter initialEntries={["/devices"]}>
+          <Routes>
+            <Route path="/login" element={<div>Login screen</div>} />
+            <Route
+              path="/devices"
+              element={
+                <ProtectedRoute routeLabel="Devices" requiredPermission="devices.read">
+                  <div>Module content</div>
+                </ProtectedRoute>
+              }
+            />
+          </Routes>
+        </MemoryRouter>
+      </AuthContext.Provider>,
+    );
+
+    expect(screen.getByText("Login screen")).toBeInTheDocument();
+    expect(screen.queryByText("Module content")).not.toBeInTheDocument();
   });
 
   it("renders explicit MockDataBanner warning", () => {

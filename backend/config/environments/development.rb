@@ -49,6 +49,6 @@ Rails.application.configure do
   config.action_controller.raise_on_missing_callback_actions = true
 
   config.hosts.concat(
-    ENV.fetch("HMS_API_ALLOWED_HOSTS", "").split(",").map(&:strip).reject(&:empty?)
+    ENV.fetch("MH_API_ALLOWED_HOSTS", "").split(",").map(&:strip).reject(&:empty?)
   )
 end

@@ -7,6 +7,7 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -35,13 +36,13 @@ jobs:
           - 5432:5432
     env:
       RAILS_ENV: test
-      HMS_API_DB_HOST: 127.0.0.1
-      HMS_API_DB_PORT: 5432
-      HMS_API_DB_USERNAME: hms_api
-      HMS_API_DB_PASSWORD: hms_api
-      HMS_API_TEST_DB_NAME: hospital_management_api_test
-      HMS_API_MIGRATION_DB_USERNAME: hms_migrator
-      HMS_API_MIGRATION_DB_PASSWORD: hms_migrator
+      MH_API_DB_HOST: 127.0.0.1
+      MH_API_DB_PORT: 5432
+      MH_API_DB_USERNAME: mh_api
+      MH_API_DB_PASSWORD: mh_api
+      MH_API_TEST_DB_NAME: manage_hospital_api_test
+      MH_API_MIGRATION_DB_USERNAME: mh_migrator
+      MH_API_MIGRATION_DB_PASSWORD: mh_migrator
 
     steps:
       - name: Check out repository
@@ -61,19 +62,19 @@ jobs:
           PGPASSWORD: postgres
         run: |
           psql --host 127.0.0.1 --port 5432 --username postgres --dbname postgres --set ON_ERROR_STOP=1 <<'SQL'
-          CREATE ROLE hms_migrator LOGIN PASSWORD 'hms_migrator' NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOBYPASSRLS;
-          CREATE ROLE hms_api LOGIN PASSWORD 'hms_api' NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOBYPASSRLS;
-          CREATE DATABASE hospital_management_api_test OWNER hms_migrator;
-          GRANT CONNECT ON DATABASE hospital_management_api_test TO hms_api;
-          \connect hospital_management_api_test
-          CREATE EXTENSION IF NOT EXISTS pgcrypto;
-          GRANT USAGE ON SCHEMA public TO hms_api;
+          CREATE ROLE mh_migrator LOGIN PASSWORD 'mh_migrator' NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOBYPASSRLS;
+          CREATE ROLE mh_api LOGIN PASSWORD 'mh_api' NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOBYPASSRLS;
+          CREATE DATABASE manage_hospital_api_test OWNER mh_migrator;
+          GRANT CONNECT ON DATABASE manage_hospital_api_test TO mh_api;
+          \connect manage_hospital_api_test
+          GRANT USAGE, CREATE ON SCHEMA public TO mh_migrator;
+          GRANT USAGE ON SCHEMA public TO mh_api;
           SQL
 
       - name: Prepare PostgreSQL schema
         env:
-          HMS_API_DB_USERNAME: hms_migrator
-          HMS_API_DB_PASSWORD: hms_migrator
+          MH_API_DB_USERNAME: mh_migrator
+          MH_API_DB_PASSWORD: mh_migrator
         run: bin/rails db:prepare
 
       - name: RSpec suite

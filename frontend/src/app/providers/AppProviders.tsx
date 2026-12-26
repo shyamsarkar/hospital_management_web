@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { ThemeProvider, type ThemePreference } from "./ThemeProvider";
 import { NotificationProvider } from "./NotificationProvider";
+import { AuthProvider } from "./AuthProvider";
 import { queryClient } from "@/api/queryClient";
 
 export interface AppProvidersProps {
@@ -13,7 +14,9 @@ export function AppProviders({ children, initialThemePreference }: AppProvidersP
   return (
     <QueryClientProvider client={queryClient}>
       <ThemeProvider initialPreference={initialThemePreference}>
-        <NotificationProvider>{children}</NotificationProvider>
+        <NotificationProvider>
+          <AuthProvider>{children}</AuthProvider>
+        </NotificationProvider>
       </ThemeProvider>
     </QueryClientProvider>
   );

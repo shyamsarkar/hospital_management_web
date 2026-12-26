@@ -339,4 +339,93 @@ RSpec.describe "authentication and authorization", :database, type: :request do
          headers: { "X-Forwarded-For" => "203.0.113.99" }
     expect(response).to have_http_status(:too_many_requests)
   end
+
+  it "rolls back session revocation when logout audit insertion fails" do
+    request_obj = ActionDispatch::TestRequest.create
+    result = Authentication::SessionService.create(
+      email: "admin@example.test",
+      password: "Correct-Horse-42!",
+      client_type: "desktop",
+      hospital_id: hospital.id,
+      request: request_obj
+    )
+    token = result.fetch(:raw_token)
+    session = Authentication::SessionService.authenticate(raw_token: token)
+
+    allow(AuditEvent).to receive(:create!).and_raise(ActiveRecord::StatementInvalid, "audit failed")
+
+    expect do
+      Authentication::SessionService.revoke(session: session, request: request_obj)
+    end.to raise_error(ActiveRecord::StatementInvalid, "audit failed")
+
+    # Session must still be active and usable
+    expect(Authentication::SessionService.authenticate(raw_token: token)).to be_present
+    get "/api/v1/auth/me", headers: { "Authorization" => "Bearer #{token}" }
+    expect(response).to have_http_status(:ok)
+  end
+
+  it "revokes a session idempotently without duplicate logout audit events" do
+    request_obj = ActionDispatch::TestRequest.create
+    result = Authentication::SessionService.create(
+      email: "admin@example.test",
+      password: "Correct-Horse-42!",
+      client_type: "desktop",
+      hospital_id: hospital.id,
+      request: request_obj
+    )
+    session = Authentication::SessionService.authenticate(raw_token: result.fetch(:raw_token))
+
+    Authentication::SessionService.revoke(session: session, request: request_obj)
+    Authentication::SessionService.revoke(session: session, request: request_obj)
+
+    count = with_super_admin { AuditEvent.where(event_type: "auth.logout", user: user).count }
+    expect(count).to eq(1)
+  end
+
+  it "rejects malformed and non-object JSON login bodies with 400 bad_request" do
+    bad_bodies = ["{invalid", "null", "[]", '"hello"', "42", "true", "false", "", '{"auth":"not-an-object"}']
+    bad_bodies.each do |body|
+      post "/api/v1/auth/login",
+           params: body,
+           headers: { "CONTENT_TYPE" => "application/json" }
+
+      expect(response).to have_http_status(:bad_request), "body=#{body.inspect} status=#{response.status}"
+      expect(response.parsed_body.dig("error", "code")).to eq("bad_request")
+      expect(response.body).not_to match(/NoMethodError|TypeError|JSON::ParserError/)
+    end
+  end
+
+  it "does not clear IP-wide or other-account failure counts on a successful login" do
+    other_ip = "127.0.0.1"
+    other_account = "victim@example.test"
+
+    Authentication::LoginThrottle.record_failure(email: other_account, ip: other_ip)
+    Authentication::LoginThrottle.record_failure(email: "admin@example.test", ip: other_ip)
+
+    post "/api/v1/auth/login",
+         params: {
+           email: "admin@example.test",
+           password: "Correct-Horse-42!",
+           client_type: "desktop",
+           hospital_id: hospital.id
+         },
+         as: :json
+    expect(response).to have_http_status(:ok)
+
+    expect(Rack::Attack.cache.store.read(Authentication::LoginThrottle.account_key("admin@example.test"))).to be_nil
+    expect(Rack::Attack.cache.store.read(Authentication::LoginThrottle.account_key(other_account)).to_i).to eq(1)
+    expect(Rack::Attack.cache.store.read(Authentication::LoginThrottle.ip_key(other_ip)).to_i).to eq(2)
+  end
+
+  it "counts concurrent login failures atomically within the process cache store" do
+    threads = 10.times.map do
+      Thread.new do
+        Authentication::LoginThrottle.record_failure(email: "race@example.test", ip: "198.51.100.10")
+      end
+    end
+    threads.each(&:join)
+
+    expect(Rack::Attack.cache.store.read(Authentication::LoginThrottle.account_key("race@example.test")).to_i).to eq(10)
+    expect(Rack::Attack.cache.store.read(Authentication::LoginThrottle.ip_key("198.51.100.10")).to_i).to eq(10)
+  end
 end

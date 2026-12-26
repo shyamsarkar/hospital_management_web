@@ -1,4 +1,4 @@
-# Frontend architecture — HMS Admin Portal
+# Frontend architecture — Manage Hospital
 
 **Status:** Phase 2 foundation shell implemented in `frontend/` (no live Rails backend integration). This repository is the React administration portal for the Rails control plane. It is not the clinical hospital application.
 

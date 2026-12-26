@@ -1,4 +1,4 @@
-# HMS Web
+# manage_hospital_web
 
 Monorepo for the hospital administration portal and its Rails control-plane API.
 

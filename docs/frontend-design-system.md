@@ -10,7 +10,7 @@ Candidate tokens were inspected directly from the locally available Princess Com
 
 - **Implemented as provisional candidates (pending owner approval):**
   - Light and dark color palettes (slate/indigo surfaces, dark navy sidebar `#1b1f3b` light / `#0a0c14` dark, primary `#6366f1` light / `#818cf8` dark, semantic success/error/warning/info colors).
-  - Light, dark, and system theme preferences with live OS `prefers-color-scheme` tracking (`ThemeProvider.tsx`), pre-paint anti-FOUC script in `frontend/index.html`, and persistence of only the non-sensitive preference key `hms.admin.theme`.
+  - Light, dark, and system theme preferences with live OS `prefers-color-scheme` tracking (`ThemeProvider.tsx`), pre-paint anti-FOUC script in `frontend/index.html`, and persistence of only the non-sensitive preference key `mh.admin.theme`.
   - Typography scale (`24px` page title, `17px` section title, `14px` body, `13px` table, `12px` caption) using local system-safe fallback stack (`'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif`) without external CDN font fetches.
   - Shape radii (`6px` sm, `10px` md, `14px` lg, `999px` pill), focus-visible ring, reduced-motion CSS overrides, and subtle card/dialog shadows.
   - Configurable collapsible desktop drawer (`260px` / `72px`) and temporary mobile drawer (`< md`) controlled by `candidateLayoutTokens.sidebarPosition` / `AppLayout`'s `sidebarPosition` prop (`"left" | "right"`) — currently defaulting to `"left"` provisionally pending formal owner approval, separate from the desktop right-side sidebar decision.

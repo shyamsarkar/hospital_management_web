@@ -8,8 +8,7 @@ module DatabaseCleanup
   def self.clear!
     connection = migration_connection
     connection.exec("BEGIN")
-    connection.exec("SET LOCAL app.is_platform_super_admin = 'true'")
-    TABLES.each { |table| connection.exec("DELETE FROM #{table}") }
+    connection.exec("TRUNCATE TABLE #{TABLES.join(', ')}")
     connection.exec("COMMIT")
   ensure
     connection&.finish
@@ -21,8 +20,8 @@ module DatabaseCleanup
       host: config[:host],
       port: config[:port],
       dbname: config.fetch(:database),
-      user: ENV.fetch("HMS_API_MIGRATION_DB_USERNAME"),
-      password: ENV.fetch("HMS_API_MIGRATION_DB_PASSWORD")
+      user: ENV.fetch("MH_API_MIGRATION_DB_USERNAME"),
+      password: ENV.fetch("MH_API_MIGRATION_DB_PASSWORD")
     )
   end
 end

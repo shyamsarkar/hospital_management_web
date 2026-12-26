@@ -72,21 +72,21 @@ class CreateFacilitiesAndDevices < ActiveRecord::Migration[8.1]
     execute <<~SQL
       CREATE POLICY facilities_select_by_hospital_context ON facilities
       FOR SELECT
-      USING (hms_is_platform_super_admin() OR hospital_id = hms_current_hospital_id());
+      USING (mh_is_platform_super_admin() OR hospital_id = mh_current_hospital_id());
 
       CREATE POLICY facilities_manage_by_super_admin ON facilities
       FOR ALL
-      USING (hms_is_platform_super_admin())
-      WITH CHECK (hms_is_platform_super_admin());
+      USING (mh_is_platform_super_admin())
+      WITH CHECK (mh_is_platform_super_admin());
 
       CREATE POLICY devices_by_hospital_context ON devices
       FOR ALL
-      USING (hms_is_platform_super_admin() OR hospital_id = hms_current_hospital_id())
-      WITH CHECK (hms_is_platform_super_admin() OR hospital_id = hms_current_hospital_id());
+      USING (mh_is_platform_super_admin() OR hospital_id = mh_current_hospital_id())
+      WITH CHECK (mh_is_platform_super_admin() OR hospital_id = mh_current_hospital_id());
     SQL
   end
 
   def grant_application_role_access
-    execute "GRANT SELECT, INSERT, UPDATE ON facilities, devices TO hms_api"
+    execute "GRANT SELECT, INSERT, UPDATE ON facilities, devices TO mh_api"
   end
 end

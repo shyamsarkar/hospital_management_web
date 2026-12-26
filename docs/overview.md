@@ -2,7 +2,7 @@
 
 ## Purpose
 
-The web application is an administration interface for the HMS Rails control plane. It supports hospital/tenant administrators and platform super administrators with organization, access, device, licensing, synchronization-health, audit and subscription administration. It does not host clinical workflows.
+The web application is the centrally connected Manage Hospital web interface backed by the Rails control plane. It provides hospital/tenant administration and platform super-admin capabilities and will **eventually support equivalent hospital business functionality** to the offline-first desktop application (clinical parity is **not yet implemented**, and the approved D4.1 synchronization scope remains unchanged).
 
 ## System context
 

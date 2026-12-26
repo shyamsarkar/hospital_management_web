@@ -80,8 +80,8 @@ RSpec.describe "device registration and lifecycle", :database, type: :request do
     request_params = registration_params(facility_id: facility.id)
     facility_context = with_hospital_context(hospital) do
       [
-        ApplicationRecord.connection.select_value("SELECT hms_current_hospital_id()"),
-        ApplicationRecord.connection.select_value("SELECT hms_is_platform_super_admin()"),
+        ApplicationRecord.connection.select_value("SELECT mh_current_hospital_id()"),
+        ApplicationRecord.connection.select_value("SELECT mh_is_platform_super_admin()"),
         Facility.find_by(id: facility.id, hospital_id: hospital.id, status: "active")
       ]
     end

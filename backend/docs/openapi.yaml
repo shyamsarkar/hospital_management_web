@@ -3,7 +3,7 @@ servers:
   - url: /
     description: Relative to the deployment host.
 info:
-  title: Hospital Management System Control Plane API
+  title: Manage Hospital Control Plane API
   version: 0.2.0
   license:
     name: Not specified in this API contract
@@ -64,7 +64,7 @@ paths:
           description: |
             Authenticated identity, selected hospital, memberships and effective permissions.
             Desktop login (`client_type: desktop`) additionally returns `session_token`.
-            Web login omits `session_token` and establishes the HttpOnly `hms_session` cookie.
+            Web login omits `session_token` and establishes the HttpOnly `mh_session` cookie.
           content:
             application/json:
               schema:
@@ -137,6 +137,67 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
+  /api/v1/auth/switch_hospital:
+    post:
+      summary: Switch the active hospital context for the current session
+      operationId: switchHospital
+      description: |
+        Atomically updates the currently authenticated session's hospital scope
+        without issuing a new token, extending expiry, or requiring logout/login.
+        Ordinary users may select only an active hospital where they hold an
+        active membership. Global Super Admin may select any active hospital
+        without a membership or pass `hospital_id: null` to return to global scope.
+        Repeating the currently selected scope is an idempotent no-op and does
+        not write a duplicate `auth.hospital_switched` audit event.
+        Browser-cookie requests require `X-CSRF-Token`.
+      security:
+        - bearerAuth: []
+        - browserCookie: []
+      parameters:
+        - $ref: "#/components/parameters/BrowserCsrfToken"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SwitchHospitalRequest"
+      responses:
+        "200":
+          description: Updated session identity and effective permissions (never includes session_token)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CurrentIdentity"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+  /api/v1/hospitals:
+    get:
+      summary: List hospitals available to the authenticated user
+      operationId: listHospitals
+      description: |
+        Ordinary users receive only active hospitals where they hold an active
+        membership, including their membership role and status.
+        Global Super Admin receives the hospital directory (including inactive
+        hospitals marked `selectable: false`) without artificial memberships.
+        Client-supplied query parameters and `X-Tenant-Id` never expand scope.
+      security:
+        - bearerAuth: []
+        - browserCookie: []
+      responses:
+        "200":
+          description: Authorized hospital list
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HospitalListResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
   /api/v1/devices:
     post:
       summary: Register a desktop device for the selected hospital
@@ -282,7 +343,7 @@ components:
     browserCookie:
       type: apiKey
       in: cookie
-      name: hms_session
+      name: mh_session
       description: HttpOnly browser session cookie.
   responses:
     BadRequest:
@@ -341,7 +402,7 @@ components:
       allOf:
         - $ref: "#/components/schemas/CurrentIdentity"
         - type: object
-          description: Web login response. The opaque session token is delivered only through the HttpOnly hms_session cookie.
+          description: Web login response. The opaque session token is delivered only through the HttpOnly mh_session cookie.
     ErrorEnvelope:
       type: object
       required: [error]
@@ -358,7 +419,7 @@ components:
               type: string
     CurrentIdentity:
       type: object
-      required: [user, hospital, memberships, permissions]
+      required: [user, hospital, memberships, permissions, global_permissions]
       properties:
         user:
           type: object
@@ -374,26 +435,56 @@ components:
               enum: [none, super_admin]
         hospital:
           type: [object, "null"]
-          required: [id, name]
+          required: [id, name, status]
           properties:
             id:
               type: string
               format: uuid
             name:
               type: string
+            status:
+              type: string
+              enum: [active, inactive]
         memberships:
           type: array
           items:
             type: object
-            required: [hospital, role, status]
+            required: [hospital, role, status, permissions]
             properties:
               hospital:
                 type: object
+                required: [id, name, status]
+                properties:
+                  id:
+                    type: string
+                    format: uuid
+                  name:
+                    type: string
+                  status:
+                    type: string
+                    enum: [active, inactive]
               role:
                 type: object
+                required: [id, code, name]
+                properties:
+                  id:
+                    type: string
+                    format: uuid
+                  code:
+                    type: string
+                  name:
+                    type: string
               status:
                 type: string
                 enum: [active, inactive]
+              permissions:
+                type: array
+                items:
+                  type: string
+        global_permissions:
+          type: array
+          items:
+            type: string
         permissions:
           type: array
           items:
@@ -531,3 +622,46 @@ components:
             revoked_at:
               type: [string, "null"]
               format: date-time
+    SwitchHospitalRequest:
+      type: object
+      additionalProperties: false
+      required: [hospital_id]
+      properties:
+        hospital_id:
+          type: [string, "null"]
+          format: uuid
+          description: Active hospital UUID, or null (global Super Admin only) to return to global scope.
+    HospitalListResponse:
+      type: object
+      required: [hospitals]
+      properties:
+        hospitals:
+          type: array
+          items:
+            type: object
+            required: [id, name, status, selectable]
+            properties:
+              id:
+                type: string
+                format: uuid
+              name:
+                type: string
+              status:
+                type: string
+                enum: [active, inactive]
+              selectable:
+                type: boolean
+              membership_status:
+                type: string
+                enum: [active]
+              role:
+                type: object
+                required: [id, code, name]
+                properties:
+                  id:
+                    type: string
+                    format: uuid
+                  code:
+                    type: string
+                  name:
+                    type: string

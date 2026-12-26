@@ -7,6 +7,9 @@ class CreateIdentityAndHospitalIsolation < ActiveRecord::Migration[8.1]
       t.string :status, null: false, default: "active"
       t.timestamps
     end
+    add_check_constraint :hospitals,
+                         "status IN ('active', 'inactive')",
+                         name: "hospitals_status_is_supported"
 
     create_table :users, id: :uuid, default: -> { "gen_random_uuid()" } do |t|
       t.string :email, null: false
@@ -61,18 +64,18 @@ class CreateIdentityAndHospitalIsolation < ActiveRecord::Migration[8.1]
     drop_table :users
     drop_table :hospitals
 
-    execute "DROP FUNCTION IF EXISTS hms_protect_role_privileges()"
-    execute "DROP FUNCTION IF EXISTS hms_protect_user_global_role()"
-    execute "DROP FUNCTION IF EXISTS hms_is_platform_super_admin()"
-    execute "DROP FUNCTION IF EXISTS hms_current_user_id()"
-    execute "DROP FUNCTION IF EXISTS hms_current_hospital_id()"
+    execute "DROP FUNCTION IF EXISTS mh_protect_role_privileges()"
+    execute "DROP FUNCTION IF EXISTS mh_protect_user_global_role()"
+    execute "DROP FUNCTION IF EXISTS mh_is_platform_super_admin()"
+    execute "DROP FUNCTION IF EXISTS mh_current_user_id()"
+    execute "DROP FUNCTION IF EXISTS mh_current_hospital_id()"
   end
 
   private
 
   def create_rls_context_functions
     execute <<~SQL
-      CREATE FUNCTION hms_current_hospital_id()
+      CREATE FUNCTION mh_current_hospital_id()
       RETURNS uuid
       LANGUAGE sql
       STABLE
@@ -82,7 +85,7 @@ class CreateIdentityAndHospitalIsolation < ActiveRecord::Migration[8.1]
     SQL
 
     execute <<~SQL
-      CREATE FUNCTION hms_current_user_id()
+      CREATE FUNCTION mh_current_user_id()
       RETURNS uuid
       LANGUAGE sql
       STABLE
@@ -92,7 +95,7 @@ class CreateIdentityAndHospitalIsolation < ActiveRecord::Migration[8.1]
     SQL
 
     execute <<~SQL
-      CREATE FUNCTION hms_is_platform_super_admin()
+      CREATE FUNCTION mh_is_platform_super_admin()
       RETURNS boolean
       LANGUAGE sql
       STABLE
@@ -113,105 +116,105 @@ class CreateIdentityAndHospitalIsolation < ActiveRecord::Migration[8.1]
     execute <<~SQL
       CREATE POLICY hospitals_select_by_context ON hospitals
       FOR SELECT
-      USING (hms_is_platform_super_admin() OR id = hms_current_hospital_id());
+      USING (mh_is_platform_super_admin() OR id = mh_current_hospital_id());
 
       CREATE POLICY hospitals_insert_by_super_admin ON hospitals
       FOR INSERT
-      WITH CHECK (hms_is_platform_super_admin());
+      WITH CHECK (mh_is_platform_super_admin());
 
       CREATE POLICY hospitals_update_by_context ON hospitals
       FOR UPDATE
-      USING (hms_is_platform_super_admin() OR id = hms_current_hospital_id())
-      WITH CHECK (hms_is_platform_super_admin() OR id = hms_current_hospital_id());
+      USING (mh_is_platform_super_admin() OR id = mh_current_hospital_id())
+      WITH CHECK (mh_is_platform_super_admin() OR id = mh_current_hospital_id());
 
       CREATE POLICY hospitals_delete_by_super_admin ON hospitals
       FOR DELETE
-      USING (hms_is_platform_super_admin());
+      USING (mh_is_platform_super_admin());
     SQL
 
     execute <<~SQL
       CREATE POLICY roles_by_hospital_context ON roles
       FOR ALL
-      USING (hms_is_platform_super_admin() OR hospital_id = hms_current_hospital_id())
-      WITH CHECK (hms_is_platform_super_admin() OR hospital_id = hms_current_hospital_id());
+      USING (mh_is_platform_super_admin() OR hospital_id = mh_current_hospital_id())
+      WITH CHECK (mh_is_platform_super_admin() OR hospital_id = mh_current_hospital_id());
 
       CREATE POLICY memberships_select_by_context ON hospital_memberships
       FOR SELECT
       USING (
-        hms_is_platform_super_admin()
-        OR hospital_id = hms_current_hospital_id()
-        OR user_id = hms_current_user_id()
+        mh_is_platform_super_admin()
+        OR hospital_id = mh_current_hospital_id()
+        OR user_id = mh_current_user_id()
       );
 
       CREATE POLICY memberships_insert_by_hospital_context ON hospital_memberships
       FOR INSERT
-      WITH CHECK (hms_is_platform_super_admin() OR hospital_id = hms_current_hospital_id());
+      WITH CHECK (mh_is_platform_super_admin() OR hospital_id = mh_current_hospital_id());
 
       CREATE POLICY memberships_update_by_hospital_context ON hospital_memberships
       FOR UPDATE
-      USING (hms_is_platform_super_admin() OR hospital_id = hms_current_hospital_id())
-      WITH CHECK (hms_is_platform_super_admin() OR hospital_id = hms_current_hospital_id());
+      USING (mh_is_platform_super_admin() OR hospital_id = mh_current_hospital_id())
+      WITH CHECK (mh_is_platform_super_admin() OR hospital_id = mh_current_hospital_id());
 
       CREATE POLICY memberships_delete_by_hospital_context ON hospital_memberships
       FOR DELETE
-      USING (hms_is_platform_super_admin() OR hospital_id = hms_current_hospital_id());
+      USING (mh_is_platform_super_admin() OR hospital_id = mh_current_hospital_id());
     SQL
 
     execute <<~SQL
       CREATE POLICY users_select_by_context ON users
       FOR SELECT
       USING (
-        hms_is_platform_super_admin()
-        OR id = hms_current_user_id()
+        mh_is_platform_super_admin()
+        OR id = mh_current_user_id()
         OR EXISTS (
           SELECT 1
           FROM hospital_memberships
           WHERE hospital_memberships.user_id = users.id
-            AND hospital_memberships.hospital_id = hms_current_hospital_id()
+            AND hospital_memberships.hospital_id = mh_current_hospital_id()
         )
       );
 
       CREATE POLICY users_insert_by_context ON users
       FOR INSERT
-      WITH CHECK (hms_is_platform_super_admin() OR hms_current_hospital_id() IS NOT NULL);
+      WITH CHECK (mh_is_platform_super_admin() OR mh_current_hospital_id() IS NOT NULL);
 
       CREATE POLICY users_update_by_context ON users
       FOR UPDATE
       USING (
-        hms_is_platform_super_admin()
-        OR id = hms_current_user_id()
+        mh_is_platform_super_admin()
+        OR id = mh_current_user_id()
         OR EXISTS (
           SELECT 1
           FROM hospital_memberships
           WHERE hospital_memberships.user_id = users.id
-            AND hospital_memberships.hospital_id = hms_current_hospital_id()
+            AND hospital_memberships.hospital_id = mh_current_hospital_id()
         )
       )
       WITH CHECK (
-        hms_is_platform_super_admin()
-        OR id = hms_current_user_id()
+        mh_is_platform_super_admin()
+        OR id = mh_current_user_id()
         OR EXISTS (
           SELECT 1
           FROM hospital_memberships
           WHERE hospital_memberships.user_id = users.id
-            AND hospital_memberships.hospital_id = hms_current_hospital_id()
+            AND hospital_memberships.hospital_id = mh_current_hospital_id()
         )
       );
 
       CREATE POLICY users_delete_by_super_admin ON users
       FOR DELETE
-      USING (hms_is_platform_super_admin());
+      USING (mh_is_platform_super_admin());
     SQL
   end
 
   def protect_privileged_fields
     execute <<~SQL
-      CREATE FUNCTION hms_protect_user_global_role()
+      CREATE FUNCTION mh_protect_user_global_role()
       RETURNS trigger
       LANGUAGE plpgsql
       AS $$
       BEGIN
-        IF NOT hms_is_platform_super_admin()
+        IF NOT mh_is_platform_super_admin()
           AND (
             (TG_OP = 'INSERT' AND NEW.global_role <> 'none')
             OR (TG_OP = 'UPDATE' AND NEW.global_role IS DISTINCT FROM OLD.global_role)
@@ -228,16 +231,25 @@ class CreateIdentityAndHospitalIsolation < ActiveRecord::Migration[8.1]
       CREATE TRIGGER protect_user_global_role
       BEFORE INSERT OR UPDATE ON users
       FOR EACH ROW
-      EXECUTE FUNCTION hms_protect_user_global_role();
+      EXECUTE FUNCTION mh_protect_user_global_role();
     SQL
 
     execute <<~SQL
-      CREATE FUNCTION hms_protect_role_privileges()
+      CREATE FUNCTION mh_protect_role_privileges()
       RETURNS trigger
       LANGUAGE plpgsql
       AS $$
       BEGIN
-        IF NOT hms_is_platform_super_admin()
+        IF TG_OP = 'DELETE' THEN
+          IF NOT mh_is_platform_super_admin() AND OLD.system THEN
+            RAISE EXCEPTION 'system roles may only be deleted by a platform super-admin'
+              USING ERRCODE = '42501';
+          END IF;
+
+          RETURN OLD;
+        END IF;
+
+        IF NOT mh_is_platform_super_admin()
           AND (
             (TG_OP = 'INSERT' AND NEW.system)
             OR (
@@ -260,15 +272,15 @@ class CreateIdentityAndHospitalIsolation < ActiveRecord::Migration[8.1]
       $$;
 
       CREATE TRIGGER protect_role_privileges
-      BEFORE INSERT OR UPDATE ON roles
+      BEFORE INSERT OR UPDATE OR DELETE ON roles
       FOR EACH ROW
-      EXECUTE FUNCTION hms_protect_role_privileges();
+      EXECUTE FUNCTION mh_protect_role_privileges();
     SQL
   end
 
   def grant_application_role_access
-    execute "GRANT USAGE ON SCHEMA public TO hms_api"
-    execute "GRANT SELECT, INSERT, UPDATE, DELETE ON hospitals, users, roles, hospital_memberships TO hms_api"
-    execute "GRANT SELECT ON schema_migrations TO hms_api"
+    execute "GRANT USAGE ON SCHEMA public TO mh_api"
+    execute "GRANT SELECT, INSERT, UPDATE, DELETE ON hospitals, users, roles, hospital_memberships TO mh_api"
+    execute "GRANT SELECT ON schema_migrations TO mh_api"
   end
 end

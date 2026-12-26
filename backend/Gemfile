@@ -1,6 +1,6 @@
 source "https://rubygems.org"
 
-# Hospital Management System API backend (Rails 8.1 API-only, PostgreSQL).
+# Manage Hospital API backend (Rails 8.1 API-only, PostgreSQL).
 gem "rails", "~> 8.1.4"
 
 # PostgreSQL via Active Record.

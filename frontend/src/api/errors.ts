@@ -61,12 +61,24 @@ export function mapApiError(error: unknown): NormalizedApiError {
   const details = body?.details ?? null;
 
   switch (status) {
+    case 400:
+      return {
+        kind: "validation",
+        status,
+        code,
+        message: body?.message || "The request could not be processed. Check your input and retry.",
+        details,
+        requestId,
+      };
     case 401:
       return {
         kind: "unauthorized",
         status,
         code,
-        message: "Your session has expired or is not authenticated. Please sign in.",
+        message:
+          code === "invalid_credentials"
+            ? "Email or password is invalid."
+            : "Your session has expired or is not authenticated. Please sign in.",
         details: null,
         requestId,
       };

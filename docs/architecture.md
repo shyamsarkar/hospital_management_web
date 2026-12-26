@@ -5,7 +5,7 @@
 ## Three application boundaries
 
 1. **Rails API/control plane (`backend/`):** PostgreSQL-backed authority for authentication, RBAC, hospitals, facilities, memberships, devices, licensing, sync/backup metadata and audit records. A hospital is the tenant/isolation boundary; the foundation API exists, while resource and authentication capabilities remain planned.
-2. **React administration portal (`frontend/`):** MUI-based tenant and platform administration. It has no direct database access and requires connectivity for normal operations.
+2. **React web application (`frontend/`):** centrally connected MUI-based interface for hospital administration, platform Super Admin operations, and — in future approved phases — full parity with desktop hospital business workflows (not yet implemented; current D4.1 synchronization scope is unchanged). It has no direct database access and requires connectivity for normal operations.
 3. **Tauri desktop (`../hospital_management/`):** clinical app built with React, TypeScript, Rust, Tauri 2 and SQLCipher. UI calls Rust commands, not REST. Local clinical workflows remain available offline and synchronize through a device API when connectivity returns.
 
 ```mermaid

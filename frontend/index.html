@@ -5,15 +5,15 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta
       name="description"
-      content="Hospital Management System — Administration Portal (Phase 2 foundation shell)."
+      content="Manage Hospital — Administration Portal (Phase 2 foundation shell)."
     />
-    <title>HMS Admin Portal</title>
+    <title>Manage Hospital</title>
     <script>
       // Prevent flash of unstyled theme before React mounts.
       // Only non-sensitive display preference ("light" | "dark" | "system") is read.
       (function () {
         try {
-          var pref = localStorage.getItem("hms.admin.theme") || "system";
+          var pref = localStorage.getItem("mh.admin.theme") || "system";
           var valid = pref === "light" || pref === "dark" || pref === "system" ? pref : "system";
           var resolved =
             valid === "system"

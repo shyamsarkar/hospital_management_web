@@ -2,7 +2,7 @@ import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import { AppRouteDefinitions } from "@/app/router/AppRouter";
-import { renderWithProviders } from "./testUtils";
+import { createTestAuthValue, renderWithProviders } from "./testUtils";
 
 describe("Application routing and navigation", () => {
   it("redirects root / to Dashboard and renders shell landmarks", () => {
@@ -64,12 +64,16 @@ describe("Application routing and navigation", () => {
     expect(within(breadcrumbs).getByText("Devices")).toBeInTheDocument();
   });
 
-  it("renders the Login scaffold without fake authentication", () => {
-    renderWithProviders(<AppRouteDefinitions />, { initialEntries: ["/login"] });
+  it("renders the Login form when unauthenticated without storing tokens", () => {
+    renderWithProviders(<AppRouteDefinitions />, {
+      initialEntries: ["/login"],
+      authValue: createTestAuthValue({ status: "unauthenticated", identity: null, hospitals: [] }),
+    });
 
-    expect(screen.getByRole("heading", { level: 1, name: "HMS Admin Portal" })).toBeInTheDocument();
-    expect(screen.getByText(/no fake login is enabled/i)).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /sign in/i })).toBeDisabled();
+    expect(screen.getByRole("heading", { level: 1, name: "Manage Hospital" })).toBeInTheDocument();
+    expect(screen.getByLabelText(/email address/i)).toBeEnabled();
+    expect(screen.getByLabelText(/password/i)).toBeEnabled();
+    expect(screen.getByRole("button", { name: /^sign in$/i })).toBeEnabled();
     expect(window.localStorage.length).toBe(0);
     expect(window.sessionStorage.length).toBe(0);
   });

@@ -19,12 +19,16 @@ import LightModeOutlinedIcon from "@mui/icons-material/LightModeOutlined";
 import DarkModeOutlinedIcon from "@mui/icons-material/DarkModeOutlined";
 import SettingsBrightnessOutlinedIcon from "@mui/icons-material/SettingsBrightnessOutlined";
 import LoginOutlinedIcon from "@mui/icons-material/LoginOutlined";
+import LogoutOutlinedIcon from "@mui/icons-material/LogoutOutlined";
 import SettingsOutlinedIcon from "@mui/icons-material/SettingsOutlined";
 import CheckIcon from "@mui/icons-material/Check";
 import { useNavigate } from "react-router-dom";
+import { useAuth } from "@/app/providers/AuthProvider";
+import { useNotification } from "@/app/providers/NotificationProvider";
 import { useThemePreference, type ThemePreference } from "@/app/providers/ThemeProvider";
 import { candidateLayoutTokens } from "@/app/theme/tokens";
 import { APP_ROUTES } from "@/app/router/routeConfig";
+import { HospitalSwitcher } from "@/components/HospitalSwitcher";
 
 export interface AppHeaderProps {
   isDesktopSidebarCollapsed: boolean;
@@ -38,6 +42,14 @@ const THEME_LABELS: Record<ThemePreference, string> = {
   system: "System",
 };
 
+function getAvatarInitials(email: string | undefined): string {
+  if (!email) {
+    return "?";
+  }
+  const local = email.split("@")[0]?.trim() ?? "";
+  return local.slice(0, 2).toUpperCase() || "?";
+}
+
 export function AppHeader({
   isDesktopSidebarCollapsed,
   onToggleDesktopSidebar,
@@ -45,9 +57,20 @@ export function AppHeader({
 }: AppHeaderProps) {
   const navigate = useNavigate();
   const { preference, resolvedTheme, setPreference } = useThemePreference();
+  const {
+    status,
+    identity,
+    isSuperAdmin,
+    selectedHospital,
+    hospitalPermissions,
+    globalPermissions,
+    logout,
+  } = useAuth();
+  const { notify } = useNotification();
 
   const [themeAnchor, setThemeAnchor] = useState<HTMLElement | null>(null);
   const [userAnchor, setUserAnchor] = useState<HTMLElement | null>(null);
+  const [isLoggingOut, setIsLoggingOut] = useState(false);
 
   const handleOpenThemeMenu = (event: MouseEvent<HTMLElement>) => {
     setThemeAnchor(event.currentTarget);
@@ -66,6 +89,30 @@ export function AppHeader({
     setUserAnchor(null);
     navigate(path);
   };
+
+  const handleLogout = async () => {
+    setUserAnchor(null);
+    setIsLoggingOut(true);
+    try {
+      const outcome = await logout();
+      if (outcome.confirmed) {
+        notify("Signed out successfully.", "info");
+      } else {
+        notify(
+          "Signed out locally, but the server logout could not be confirmed.",
+          "warning",
+        );
+      }
+      navigate(APP_ROUTES.login, { replace: true });
+    } finally {
+      setIsLoggingOut(false);
+    }
+  };
+
+  const activeMembership =
+    selectedHospital && identity
+      ? identity.memberships.find((m) => m.hospital.id === selectedHospital.id)
+      : undefined;
 
   const themeIcon =
     preference === "system" ? (
@@ -114,18 +161,49 @@ export function AppHeader({
           variant="subtitle1"
           component="span"
           noWrap
-          sx={{ fontWeight: 600, display: { xs: "inline", md: "none" } }}
+          sx={{ fontWeight: 600, display: { xs: "none", sm: "inline", md: "none" } }}
         >
-          HMS Admin
+          Manage Hospital
         </Typography>
 
-        <Chip
-          label="Foundation Shell · No Live API"
-          size="small"
-          color="info"
-          variant="outlined"
-          sx={{ display: { xs: "none", sm: "inline-flex" } }}
-        />
+        {status === "authenticated" ? (
+          <>
+            <HospitalSwitcher variant="header" />
+            {isSuperAdmin && !selectedHospital ? (
+              <Chip
+                label="Global Scope"
+                size="small"
+                color="primary"
+                variant="outlined"
+                sx={{ display: { xs: "none", lg: "inline-flex" } }}
+              />
+            ) : selectedHospital ? (
+              <Chip
+                label={activeMembership ? activeMembership.role.name : isSuperAdmin ? "Super Admin" : "Active"}
+                size="small"
+                color="info"
+                variant="outlined"
+                sx={{ display: { xs: "none", lg: "inline-flex" } }}
+              />
+            ) : (
+              <Chip
+                label="No hospital selected"
+                size="small"
+                color="warning"
+                variant="outlined"
+                sx={{ display: { xs: "none", lg: "inline-flex" } }}
+              />
+            )}
+          </>
+        ) : (
+          <Chip
+            label="Not signed in"
+            size="small"
+            color="default"
+            variant="outlined"
+            sx={{ display: { xs: "none", sm: "inline-flex" } }}
+          />
+        )}
 
         <Box sx={{ flexGrow: 1 }} />
 
@@ -170,7 +248,7 @@ export function AppHeader({
           ))}
         </Menu>
 
-        <Tooltip title="Account menu (placeholder)">
+        <Tooltip title={identity ? identity.user.email : "Account menu"}>
           <IconButton
             color="inherit"
             aria-label="Open account menu"
@@ -184,11 +262,11 @@ export function AppHeader({
                 width: 32,
                 height: 32,
                 fontSize: 13,
-                bgcolor: "action.selected",
-                color: "text.primary",
+                bgcolor: identity ? "primary.main" : "action.selected",
+                color: identity ? "primary.contrastText" : "text.primary",
               }}
             >
-              ?
+              {getAvatarInitials(identity?.user.email)}
             </Avatar>
           </IconButton>
         </Tooltip>
@@ -199,27 +277,63 @@ export function AppHeader({
           onClose={() => setUserAnchor(null)}
           anchorOrigin={{ vertical: "bottom", horizontal: "right" }}
           transformOrigin={{ vertical: "top", horizontal: "right" }}
-          slotProps={{ paper: { sx: { width: 250 } } }}
+          slotProps={{ paper: { sx: { width: 280 } } }}
         >
-          <Box sx={{ px: 2, py: 1.5 }}>
-            <Typography variant="subtitle2">Not signed in</Typography>
-            <Typography variant="caption" color="text.secondary">
-              User session placeholder — authentication connects in Phase 3.
-            </Typography>
-          </Box>
+          {status === "authenticated" && identity ? (
+            <Box sx={{ px: 2, py: 1.5 }}>
+              <Typography variant="subtitle2" noWrap>
+                {identity.user.email}
+              </Typography>
+              <Typography variant="caption" color="text.secondary" display="block">
+                {isSuperAdmin
+                  ? "Platform Super Admin"
+                  : activeMembership
+                    ? `${activeMembership.role.name} · ${activeMembership.hospital.name}`
+                    : "No hospital selected"}
+              </Typography>
+              <Typography variant="caption" color="text.secondary" display="block" sx={{ mt: 0.5 }}>
+                {selectedHospital
+                  ? `Hospital permissions: ${hospitalPermissions.size}`
+                  : "Hospital permissions: 0"}
+                {isSuperAdmin ? ` · Global permissions: ${globalPermissions.size}` : ""}
+              </Typography>
+            </Box>
+          ) : (
+            <Box sx={{ px: 2, py: 1.5 }}>
+              <Typography variant="subtitle2">Not signed in</Typography>
+              <Typography variant="caption" color="text.secondary">
+                Sign in with your Manage Hospital account to access authorized resources.
+              </Typography>
+            </Box>
+          )}
           <Divider />
-          <MenuItem onClick={() => handleNavigate(APP_ROUTES.settings)}>
-            <ListItemIcon>
-              <SettingsOutlinedIcon fontSize="small" />
-            </ListItemIcon>
-            <Typography variant="body2">Settings</Typography>
-          </MenuItem>
-          <MenuItem onClick={() => handleNavigate(APP_ROUTES.login)}>
-            <ListItemIcon>
-              <LoginOutlinedIcon fontSize="small" />
-            </ListItemIcon>
-            <Typography variant="body2">Sign-in screen</Typography>
-          </MenuItem>
+          {status === "authenticated"
+            ? [
+                <MenuItem key="settings" onClick={() => handleNavigate(APP_ROUTES.settings)}>
+                  <ListItemIcon>
+                    <SettingsOutlinedIcon fontSize="small" />
+                  </ListItemIcon>
+                  <Typography variant="body2">Settings</Typography>
+                </MenuItem>,
+                <MenuItem
+                  key="logout"
+                  onClick={() => void handleLogout()}
+                  disabled={isLoggingOut}
+                >
+                  <ListItemIcon>
+                    <LogoutOutlinedIcon fontSize="small" />
+                  </ListItemIcon>
+                  <Typography variant="body2">Sign out</Typography>
+                </MenuItem>,
+              ]
+            : (
+                <MenuItem onClick={() => handleNavigate(APP_ROUTES.login)}>
+                  <ListItemIcon>
+                    <LoginOutlinedIcon fontSize="small" />
+                  </ListItemIcon>
+                  <Typography variant="body2">Sign-in screen</Typography>
+                </MenuItem>
+              )}
         </Menu>
       </Toolbar>
     </AppBar>

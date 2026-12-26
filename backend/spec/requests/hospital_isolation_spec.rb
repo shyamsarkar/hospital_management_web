@@ -95,7 +95,7 @@ RSpec.describe "hospital row-level security", :database, type: :request do
       WHERE rolname = current_user
     SQL
 
-    expect(database_role).to include("rolname" => "hms_api", "rolsuper" => false, "rolbypassrls" => false)
+    expect(database_role).to include("rolname" => "mh_api", "rolsuper" => false, "rolbypassrls" => false)
     application_owned_tables = ApplicationRecord.connection.select_values(<<~SQL.squish)
       SELECT relname
       FROM pg_class
@@ -173,7 +173,222 @@ RSpec.describe "hospital row-level security", :database, type: :request do
     end
   end
 
+  it "protects system-role permissions and ownership while permitting non-system and super-admin updates" do
+    custom_role = with_super_admin do
+      Role.create!(
+        hospital: hospital_a.fetch(:hospital),
+        code: "custom_viewer",
+        name: "Custom Viewer",
+        system: false,
+        permissions: ["hospitals.read"]
+      )
+    end
+
+    Tenancy::HospitalContext.with(hospital_id: hospital_a.fetch(:hospital).id, user_id: hospital_a.fetch(:user).id) do
+      # System-role permissions update blocked
+      expect do
+        ApplicationRecord.transaction(requires_new: true) do
+          direct_update(
+            table: "roles",
+            column: "permissions",
+            value: '["hospitals.read","users.read"]',
+            id: hospital_a.fetch(:role).id
+          )
+        end
+      end.to raise_error(ActiveRecord::StatementInvalid, /privileged role fields/)
+
+      # System-role name, code, hospital_id, and system flag changes blocked
+      expect do
+        ApplicationRecord.transaction(requires_new: true) do
+          direct_update(table: "roles", column: "name", value: "Renamed", id: hospital_a.fetch(:role).id)
+        end
+      end.to raise_error(ActiveRecord::StatementInvalid, /privileged role fields/)
+
+      expect do
+        ApplicationRecord.transaction(requires_new: true) do
+          direct_update(table: "roles", column: "code", value: "renamed_admin", id: hospital_a.fetch(:role).id)
+        end
+      end.to raise_error(ActiveRecord::StatementInvalid, /privileged role fields/)
+
+      expect do
+        ApplicationRecord.transaction(requires_new: true) do
+          direct_update(
+            table: "roles",
+            column: "hospital_id",
+            value: hospital_b.fetch(:hospital).id,
+            id: hospital_a.fetch(:role).id
+          )
+        end
+      end.to raise_error(ActiveRecord::StatementInvalid, /privileged role fields/)
+
+      # Non-system role cannot be promoted to system or reassigned to another hospital
+      expect do
+        ApplicationRecord.transaction(requires_new: true) do
+          direct_update(table: "roles", column: "system", value: true, id: custom_role.id)
+        end
+      end.to raise_error(ActiveRecord::StatementInvalid, /privileged role fields/)
+
+      expect do
+        ApplicationRecord.transaction(requires_new: true) do
+          direct_update(
+            table: "roles",
+            column: "hospital_id",
+            value: hospital_b.fetch(:hospital).id,
+            id: custom_role.id
+          )
+        end
+      end.to raise_error(ActiveRecord::StatementInvalid, /privileged role fields/)
+
+      # Cross-hospital system role cannot be mutated (0 rows visible under RLS)
+      expect(
+        direct_update(
+          table: "roles",
+          column: "permissions",
+          value: '["hospitals.read"]',
+          id: hospital_b.fetch(:role).id
+        )
+      ).to eq(0)
+
+      # Non-system role name & permissions update succeeds inside hospital context
+      custom_role.update!(name: "Custom Reader", permissions: %w[hospitals.read audit_logs.read])
+      expect(custom_role.reload.permissions).to eq(%w[hospitals.read audit_logs.read])
+    end
+
+    # Platform super-admin can update system-role permissions
+    with_super_admin do
+      hospital_a.fetch(:role).update!(permissions: %w[hospitals.read users.read])
+      expect(hospital_a.fetch(:role).reload.permissions).to eq(%w[hospitals.read users.read])
+    end
+  end
+
+  it "scopes audit_events strictly to the active hospital context even for multi-hospital users" do
+    shared_user = hospital_a.fetch(:user)
+    with_super_admin do
+      HospitalMembership.create!(
+        hospital: hospital_b.fetch(:hospital),
+        user: shared_user,
+        role: hospital_b.fetch(:role)
+      )
+    end
+
+    north_event = Tenancy::HospitalContext.with(hospital_id: hospital_a.fetch(:hospital).id, user_id: shared_user.id) do
+      AuditEvent.create!(
+        user: shared_user,
+        hospital: hospital_a.fetch(:hospital),
+        event_type: "device.registered",
+        result: "success",
+        source: "desktop"
+      )
+    end
+
+    south_event = Tenancy::HospitalContext.with(hospital_id: hospital_b.fetch(:hospital).id, user_id: shared_user.id) do
+      AuditEvent.create!(
+        user: shared_user,
+        hospital: hospital_b.fetch(:hospital),
+        event_type: "device.registered",
+        result: "success",
+        source: "desktop"
+      )
+    end
+
+    # Under North context, same user sees ONLY North event and cannot insert a South event
+    Tenancy::HospitalContext.with(hospital_id: hospital_a.fetch(:hospital).id, user_id: shared_user.id) do
+      expect(AuditEvent.pluck(:id)).to contain_exactly(north_event.id)
+      expect do
+        ApplicationRecord.transaction(requires_new: true) do
+          AuditEvent.create!(
+            user: shared_user,
+            hospital: hospital_b.fetch(:hospital),
+            event_type: "device.activated",
+            result: "success",
+            source: "desktop"
+          )
+        end
+      end.to raise_error(ActiveRecord::StatementInvalid, /row-level security policy/)
+    end
+
+    # Switching to authorized South context exposes ONLY South event
+    Tenancy::HospitalContext.with(hospital_id: hospital_b.fetch(:hospital).id, user_id: shared_user.id) do
+      expect(AuditEvent.pluck(:id)).to contain_exactly(south_event.id)
+    end
+
+    # Platform super-admin can read both hospital events, but cannot mutate/delete them
+    with_super_admin do
+      expect(AuditEvent.pluck(:id)).to contain_exactly(north_event.id, south_event.id)
+      expect do
+        ApplicationRecord.transaction(requires_new: true) do
+          direct_update(table: "audit_events", column: "result", value: "failure", id: north_event.id)
+        end
+      end.to raise_error(ActiveRecord::StatementInvalid, /permission denied/)
+    end
+  end
+
+  it "blocks system-role and cross-hospital DELETEs while allowing unassigned custom-role deletion" do
+    unassigned_system_role, unassigned_custom_role, assigned_custom_role = with_super_admin do
+      sys = Role.create!(
+        hospital: hospital_a.fetch(:hospital),
+        code: "system_readonly",
+        name: "System Readonly",
+        system: true
+      )
+      custom = Role.create!(
+        hospital: hospital_a.fetch(:hospital),
+        code: "custom_temp",
+        name: "Custom Temp",
+        system: false
+      )
+      assigned = Role.create!(
+        hospital: hospital_a.fetch(:hospital),
+        code: "custom_assigned",
+        name: "Custom Assigned",
+        system: false
+      )
+      temp_user = User.create!(email: "temp-member@example.test")
+      HospitalMembership.create!(hospital: hospital_a.fetch(:hospital), user: temp_user, role: assigned)
+      [sys, custom, assigned]
+    end
+
+    Tenancy::HospitalContext.with(hospital_id: hospital_a.fetch(:hospital).id, user_id: hospital_a.fetch(:user).id) do
+      # System role DELETE blocked by trigger even when unassigned
+      expect do
+        ApplicationRecord.transaction(requires_new: true) do
+          direct_delete(table: "roles", id: unassigned_system_role.id)
+        end
+      end.to raise_error(ActiveRecord::StatementInvalid, /system roles may only be deleted/)
+
+      # Cross-hospital role DELETE affects 0 rows under RLS
+      expect(direct_delete(table: "roles", id: hospital_b.fetch(:role).id)).to eq(0)
+
+      # Assigned non-system role DELETE blocked by FK constraint
+      expect do
+        ApplicationRecord.transaction(requires_new: true) do
+          direct_delete(table: "roles", id: assigned_custom_role.id)
+        end
+      end.to raise_error(ActiveRecord::InvalidForeignKey)
+
+      # Unassigned non-system role DELETE in current hospital succeeds
+      expect(direct_delete(table: "roles", id: unassigned_custom_role.id)).to eq(1)
+    end
+
+    # Platform super-admin can delete an unassigned system role, but FK blocks assigned role
+    with_super_admin do
+      expect(Role.where(id: unassigned_custom_role.id)).not_to exist
+      expect(direct_delete(table: "roles", id: unassigned_system_role.id)).to eq(1)
+      expect(Role.where(id: unassigned_system_role.id)).not_to exist
+      expect do
+        ApplicationRecord.transaction(requires_new: true) do
+          direct_delete(table: "roles", id: hospital_a.fetch(:role).id)
+        end
+      end.to raise_error(ActiveRecord::InvalidForeignKey)
+    end
+  end
+
   private
+
+  def direct_delete(table:, id:)
+    connection = ApplicationRecord.connection
+    connection.delete("DELETE FROM #{table} WHERE id = #{connection.quote(id)}")
+  end
 
   def direct_update(table:, column:, value:, id:)
     connection = ApplicationRecord.connection

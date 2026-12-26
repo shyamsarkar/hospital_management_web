@@ -1,6 +1,6 @@
-# Hospital Management System API (Rails)
+# Manage Hospital API (Rails)
 
-Central control-plane backend for the Hospital Management System. This directory (`backend/`) inside the `hospital_management_web` monorepo contains the Rails 8.1 API-only application with PostgreSQL that will serve the React admin portal (`../frontend`) and, in later milestones, synchronize with the offline-first Tauri desktop application. Clinical workflows stay in the desktop application; this backend owns shared identity, tenant, control-plane, and audit data.
+Central control-plane backend for Manage Hospital. This directory (`backend/`) inside the `manage_hospital_web` monorepo contains the Rails 8.1 API-only application (`ManageHospitalApi`) with PostgreSQL that will serve the React admin portal (`../frontend`) and, in later milestones, synchronize with the offline-first Tauri desktop application. Clinical workflows stay in the desktop application; this backend owns shared identity, tenant, control-plane, and audit data.
 
 ## Status
 
@@ -11,14 +11,14 @@ Backend foundation and D4.1.1 facility/device registration milestone. Implemente
 - `GET /api/v1/health` reporting API status, application name, API version, and PostgreSQL connectivity status (HTTP 200 when connected, HTTP 503 when the database is unreachable).
 - Centralized JSON error envelopes (`error.code`, `error.message`, `error.request_id`) for unmatched API routes, record-not-found, parameter-missing, and unexpected failures.
 - Environment-variable-driven PostgreSQL configuration for development, test, and production.
-- CORS middleware installed only when `HMS_API_ALLOWED_ORIGINS` lists approved portal origins.
+- CORS middleware installed only when `MH_API_ALLOWED_ORIGINS` lists approved portal origins.
 - Existing Docker PostgreSQL `postgres:16.11` container (`psql`) is running with its host port published on `127.0.0.1:5432` only and its original persistent `pgdata` volume.
-- Dedicated HMS development/test databases exist in that Docker cluster and are migrated; the pre-existing `shyam` database was left untouched.
+- Pre-deployment fresh-start schema: databases use `manage_hospital_api_{development,test,production}`, roles `mh_migrator`/`mh_api`, and `mh_*` RLS functions. Legacy `hms_`-initialized databases are intentionally unsupported; fresh database initialization is required and no historical production migration is provided.
 - The accidentally installed host PostgreSQL 16 server package and its local cluster were removed after switching to Docker.
-- Dedicated `hms_api` runtime and `hms_migrator` schema roles, both non-superuser and `NOBYPASSRLS`.
+- Dedicated `mh_api` runtime and `mh_migrator` schema roles, both non-superuser and `NOBYPASSRLS`.
 - Authentication sessions and fail-closed hospital permission checks; facility/device registration, activation, revocation, epoch validation and audit events.
-- Forced PostgreSQL RLS and database-backed cross-hospital/privileged-field tests run as non-owner `hms_api`; all 52 RSpec examples pass.
-- D4.1.1 facility/device schema is applied in development and test. Device/facility runtime grants omit DELETE; schema changes use `hms_migrator`.
+- Forced PostgreSQL RLS and database-backed cross-hospital/privileged-field tests run as non-owner `mh_api`; all 52 RSpec examples pass.
+- D4.1.1 facility/device schema is applied in development and test. Device/facility runtime grants omit DELETE; schema changes use `mh_migrator`.
 - Development Puma binding is configurable and has been verified over LAN; production defaults to loopback and forces SSL.
 - RuboCop passes with no offenses.
 - The accidentally installed host PostgreSQL 16 server package and its local cluster were removed after switching to Docker; the PostgreSQL 16.16 client tools remain.

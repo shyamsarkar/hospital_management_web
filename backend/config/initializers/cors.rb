@@ -1,12 +1,12 @@
 # CORS is restricted to explicitly approved web admin portal origins.
 #
-# The allowlist comes from HMS_API_ALLOWED_ORIGINS (comma-separated, exact
+# The allowlist comes from MH_API_ALLOWED_ORIGINS (comma-separated, exact
 # origins only). When the variable is empty the middleware is not installed at
 # all, so no cross-origin requests are permitted until origins are approved.
 # credentials: true supports the planned server-managed cookie session; header
 # and credential details remain subject to the owner-approved auth contract.
 
-approved_origins = ENV.fetch("HMS_API_ALLOWED_ORIGINS", "")
+approved_origins = ENV.fetch("MH_API_ALLOWED_ORIGINS", "")
                       .split(",")
                       .map(&:strip)
                       .compact_blank
@@ -23,5 +23,5 @@ if approved_origins.any?
     end
   end
 else
-  Rails.logger.info("CORS disabled: HMS_API_ALLOWED_ORIGINS is empty.")
+  Rails.logger.info("CORS disabled: MH_API_ALLOWED_ORIGINS is empty.")
 end

@@ -197,7 +197,7 @@ Mergeable versus human-review fields must be resolved by D4.1 clinical-domain ap
 
 ## API contract summary
 
-The proposed versioned sync contract is in [openapi-sync-v1.yaml](/home/shyam/Projects/hospital_management_web/backend/docs/openapi-sync-v1.yaml). It defines:
+The proposed versioned sync contract is in [openapi-sync-v1.yaml](../backend/docs/openapi-sync-v1.yaml). It defines:
 
 | Operation | Method | Path |
 |---|---|---|

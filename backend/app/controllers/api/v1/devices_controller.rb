@@ -71,7 +71,7 @@ module Api
         hospital_id = request.headers["X-Tenant-Id"].presence || @auth_session.hospital_id
         raise Api::ForbiddenError unless Tenancy::HospitalContext::UUID_PATTERN.match?(hospital_id.to_s)
 
-        require_active_membership!(hospital_id)
+        require_active_membership!(hospital_id) unless @current_user.global_role_super_admin?
 
         @hospital = Tenancy::HospitalContext.with_super_admin(user_id: @current_user.id) do
           Hospital.find_by(id: hospital_id)
@@ -86,7 +86,24 @@ module Api
         raise Api::ForbiddenError unless membership_exists
       end
 
-      def with_hospital_context
+      def with_hospital_context(&)
+        if @current_user.global_role_super_admin?
+          with_super_admin_hospital_context(&)
+        else
+          with_member_hospital_context(&)
+        end
+      end
+
+      def with_super_admin_hospital_context
+        Tenancy::HospitalContext.with_super_admin(user_id: @current_user.id) do
+          hospital = Hospital.find_by(id: @hospital.id, status: "active")
+          raise Api::ForbiddenError if hospital.nil?
+
+          yield
+        end
+      end
+
+      def with_member_hospital_context
         Tenancy::HospitalContext.with(hospital_id: @hospital.id, user_id: @current_user.id) do
           membership = @current_user.hospital_memberships.active.find_by(hospital_id: @hospital.id)
           raise Api::ForbiddenError if membership.nil?
@@ -152,7 +169,7 @@ module Api
         device_id = params[:device_id]
         raise ActiveRecord::RecordNotFound unless uuid?(device_id)
 
-        Device.find(device_id)
+        Device.find_by!(id: device_id, hospital_id: @hospital.id)
       end
     end
   end

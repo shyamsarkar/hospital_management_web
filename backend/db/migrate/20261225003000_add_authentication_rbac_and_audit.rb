@@ -34,12 +34,16 @@ class AddAuthenticationRbacAndAudit < ActiveRecord::Migration[8.1]
 
     enable_and_force_row_level_security
     create_policies
+    protect_system_role_permissions
+    protect_audit_events_immutability
     grant_access
   end
 
   def down
     drop_table :audit_events
+    execute "DROP FUNCTION IF EXISTS mh_prevent_audit_event_mutation()"
     drop_table :auth_sessions
+    restore_role_privileges_trigger
     remove_column :roles, :permissions
     remove_column :users, :password_digest
   end
@@ -58,30 +62,129 @@ class AddAuthenticationRbacAndAudit < ActiveRecord::Migration[8.1]
       CREATE POLICY auth_sessions_by_context ON auth_sessions
       FOR ALL
       USING (
-        hms_is_platform_super_admin()
-        OR user_id = hms_current_user_id()
+        mh_is_platform_super_admin()
+        OR user_id = mh_current_user_id()
       )
       WITH CHECK (
-        hms_is_platform_super_admin()
-        OR user_id = hms_current_user_id()
+        mh_is_platform_super_admin()
+        OR user_id = mh_current_user_id()
       );
 
       CREATE POLICY audit_events_by_context ON audit_events
       FOR ALL
       USING (
-        hms_is_platform_super_admin()
-        OR user_id = hms_current_user_id()
-        OR hospital_id = hms_current_hospital_id()
+        mh_is_platform_super_admin()
+        OR hospital_id = mh_current_hospital_id()
       )
       WITH CHECK (
-        hms_is_platform_super_admin()
-        OR user_id = hms_current_user_id()
-        OR hospital_id = hms_current_hospital_id()
+        mh_is_platform_super_admin()
+        OR hospital_id = mh_current_hospital_id()
       );
     SQL
   end
 
+  def protect_system_role_permissions
+    execute <<~SQL
+      CREATE OR REPLACE FUNCTION mh_protect_role_privileges()
+      RETURNS trigger
+      LANGUAGE plpgsql
+      AS $$
+      BEGIN
+        IF TG_OP = 'DELETE' THEN
+          IF NOT mh_is_platform_super_admin() AND OLD.system THEN
+            RAISE EXCEPTION 'system roles may only be deleted by a platform super-admin'
+              USING ERRCODE = '42501';
+          END IF;
+
+          RETURN OLD;
+        END IF;
+
+        IF NOT mh_is_platform_super_admin()
+          AND (
+            (TG_OP = 'INSERT' AND NEW.system)
+            OR (
+              TG_OP = 'UPDATE'
+              AND (
+                NEW.hospital_id IS DISTINCT FROM OLD.hospital_id
+                OR NEW.code IS DISTINCT FROM OLD.code
+                OR NEW.system IS DISTINCT FROM OLD.system
+                OR (OLD.system AND NEW.name IS DISTINCT FROM OLD.name)
+                OR (OLD.system AND NEW.permissions IS DISTINCT FROM OLD.permissions)
+              )
+            )
+          )
+        THEN
+          RAISE EXCEPTION 'privileged role fields may only be changed by a platform super-admin'
+            USING ERRCODE = '42501';
+        END IF;
+
+        RETURN NEW;
+      END;
+      $$;
+    SQL
+  end
+
+  def restore_role_privileges_trigger
+    execute <<~SQL
+      CREATE OR REPLACE FUNCTION mh_protect_role_privileges()
+      RETURNS trigger
+      LANGUAGE plpgsql
+      AS $$
+      BEGIN
+        IF TG_OP = 'DELETE' THEN
+          IF NOT mh_is_platform_super_admin() AND OLD.system THEN
+            RAISE EXCEPTION 'system roles may only be deleted by a platform super-admin'
+              USING ERRCODE = '42501';
+          END IF;
+
+          RETURN OLD;
+        END IF;
+
+        IF NOT mh_is_platform_super_admin()
+          AND (
+            (TG_OP = 'INSERT' AND NEW.system)
+            OR (
+              TG_OP = 'UPDATE'
+              AND (
+                NEW.hospital_id IS DISTINCT FROM OLD.hospital_id
+                OR NEW.code IS DISTINCT FROM OLD.code
+                OR NEW.system IS DISTINCT FROM OLD.system
+                OR (OLD.system AND NEW.name IS DISTINCT FROM OLD.name)
+              )
+            )
+          )
+        THEN
+          RAISE EXCEPTION 'privileged role fields may only be changed by a platform super-admin'
+            USING ERRCODE = '42501';
+        END IF;
+
+        RETURN NEW;
+      END;
+      $$;
+    SQL
+  end
+
+  def protect_audit_events_immutability
+    execute <<~SQL
+      CREATE FUNCTION mh_prevent_audit_event_mutation()
+      RETURNS trigger
+      LANGUAGE plpgsql
+      AS $$
+      BEGIN
+        RAISE EXCEPTION 'audit_events rows are append-only and cannot be modified or deleted'
+          USING ERRCODE = '42501';
+      END;
+      $$;
+
+      CREATE TRIGGER prevent_audit_event_mutation
+      BEFORE UPDATE OR DELETE ON audit_events
+      FOR EACH ROW
+      EXECUTE FUNCTION mh_prevent_audit_event_mutation();
+    SQL
+  end
+
   def grant_access
-    execute "GRANT SELECT, INSERT, UPDATE, DELETE ON auth_sessions, audit_events TO hms_api"
+    execute "GRANT SELECT, INSERT, UPDATE, DELETE ON auth_sessions TO mh_api"
+    execute "GRANT SELECT, INSERT ON audit_events TO mh_api"
   end
 end

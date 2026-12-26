@@ -16,13 +16,21 @@ Rack::Attack.blocklist("auth/login/account-failed-attempts") do |request|
   next false unless request.path == login_path && request.post?
 
   params = begin
-    JSON.parse(request.body.read).with_indifferent_access
+    raw = request.body.read
+    parsed = raw.present? ? JSON.parse(raw) : {}
+    parsed.is_a?(Hash) ? parsed.with_indifferent_access : {}
   rescue JSON::ParserError
     {}
+  ensure
+    request.body.rewind if request.body.respond_to?(:rewind)
   end
-  request.body.rewind
 
-  email = params.dig(:auth, :email).presence || params[:email].presence
+  auth_params = params[:auth]
+  email = if auth_params.is_a?(Hash) && auth_params[:email].is_a?(String)
+            auth_params[:email]
+          elsif params[:email].is_a?(String)
+            params[:email]
+          end
   email = Authentication::LoginThrottle.normalize_email(email)
   Rack::Attack.cache.store.read(Authentication::LoginThrottle.account_key(email)).to_i >= 5 if email.present?
 end

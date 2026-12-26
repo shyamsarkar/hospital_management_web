@@ -30,7 +30,7 @@ threads threads_count, threads_count
 
 environment_name = ENV.fetch("RAILS_ENV", "development")
 default_bind = environment_name == "production" ? "127.0.0.1" : "0.0.0.0"
-bind "tcp://#{ENV.fetch('HMS_API_BIND', default_bind)}:#{ENV.fetch('PORT', 3000)}"
+bind "tcp://#{ENV.fetch('MH_API_BIND', default_bind)}:#{ENV.fetch('PORT', 3000)}"
 
 # Allow puma to be restarted by `bin/rails restart` command.
 plugin :tmp_restart

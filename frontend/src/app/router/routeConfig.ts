@@ -10,6 +10,7 @@ import HistoryEduOutlinedIcon from "@mui/icons-material/HistoryEduOutlined";
 import SettingsOutlinedIcon from "@mui/icons-material/SettingsOutlined";
 import LoginOutlinedIcon from "@mui/icons-material/LoginOutlined";
 import type { SvgIconProps } from "@mui/material";
+import { PERMISSION_CODES } from "@/lib/permissions";
 
 export interface NavRouteItem {
   path: string;
@@ -18,6 +19,10 @@ export interface NavRouteItem {
   group: "Overview" | "Organization" | "Operations" | "System";
   icon: ComponentType<SvgIconProps>;
   showInSidebar: boolean;
+  /** Exact code from Rails `Authorization::Permissions::CATALOG`, if one exists. */
+  requiredPermission?: string;
+  /** Whether non-Super-Admin users must select an active hospital first. */
+  requireHospital?: boolean;
 }
 
 export const APP_ROUTES = {
@@ -48,6 +53,7 @@ export const NAV_ITEMS: readonly NavRouteItem[] = [
     group: "Organization",
     icon: LocalHospitalOutlinedIcon,
     showInSidebar: true,
+    requiredPermission: PERMISSION_CODES.hospitalsRead,
   },
   {
     path: APP_ROUTES.users,
@@ -55,6 +61,8 @@ export const NAV_ITEMS: readonly NavRouteItem[] = [
     group: "Organization",
     icon: PeopleOutlineIcon,
     showInSidebar: true,
+    requiredPermission: PERMISSION_CODES.usersRead,
+    requireHospital: true,
   },
   {
     path: APP_ROUTES.rolesPermissions,
@@ -62,6 +70,9 @@ export const NAV_ITEMS: readonly NavRouteItem[] = [
     group: "Organization",
     icon: AdminPanelSettingsOutlinedIcon,
     showInSidebar: true,
+    // Rails `Authorization::Permissions::CATALOG` has no `roles.*` permission code;
+    // do not invent one. Route requires authentication and hospital context for non-Super-Admin.
+    requireHospital: true,
   },
   {
     path: APP_ROUTES.devices,
@@ -69,6 +80,8 @@ export const NAV_ITEMS: readonly NavRouteItem[] = [
     group: "Operations",
     icon: DevicesOutlinedIcon,
     showInSidebar: true,
+    requiredPermission: PERMISSION_CODES.devicesRead,
+    requireHospital: true,
   },
   {
     path: APP_ROUTES.synchronization,
@@ -76,6 +89,8 @@ export const NAV_ITEMS: readonly NavRouteItem[] = [
     group: "Operations",
     icon: SyncOutlinedIcon,
     showInSidebar: true,
+    requiredPermission: PERMISSION_CODES.synchronizationRead,
+    requireHospital: true,
   },
   {
     path: APP_ROUTES.reports,
@@ -83,6 +98,8 @@ export const NAV_ITEMS: readonly NavRouteItem[] = [
     group: "Operations",
     icon: AssessmentOutlinedIcon,
     showInSidebar: true,
+    requiredPermission: PERMISSION_CODES.reportsRead,
+    requireHospital: true,
   },
   {
     path: APP_ROUTES.auditLogs,
@@ -90,6 +107,8 @@ export const NAV_ITEMS: readonly NavRouteItem[] = [
     group: "Operations",
     icon: HistoryEduOutlinedIcon,
     showInSidebar: true,
+    requiredPermission: PERMISSION_CODES.auditLogsRead,
+    requireHospital: true,
   },
   {
     path: APP_ROUTES.settings,
@@ -97,6 +116,7 @@ export const NAV_ITEMS: readonly NavRouteItem[] = [
     group: "System",
     icon: SettingsOutlinedIcon,
     showInSidebar: true,
+    requiredPermission: PERMISSION_CODES.settingsRead,
   },
   {
     path: APP_ROUTES.login,

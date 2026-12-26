@@ -1,13 +1,18 @@
 require "rack/attack"
 
 module Authentication
+  # NOTE: In-process ActiveSupport::Cache::MemoryStore is NOT shared across
+  # multiple Puma worker processes or hosts. Production multi-process/multi-host
+  # deployments require a shared atomic store (e.g., Redis or Solid Cache).
   module LoginThrottle
     WINDOW = 15.minutes
 
     module_function
 
     def normalize_email(email)
-      email.to_s.strip.downcase.presence
+      return nil unless email.is_a?(String)
+
+      email.strip.downcase.presence
     end
 
     def account_key(email)
@@ -16,7 +21,8 @@ module Authentication
     end
 
     def ip_key(ip)
-      "auth/login/failed/ip/#{ip.to_s.strip}"
+      normalized = ip.to_s.strip
+      "auth/login/failed/ip/#{normalized}" if normalized.present?
     end
 
     def record_failure(email:, ip:)
@@ -27,14 +33,15 @@ module Authentication
     def increment(key)
       return if key.blank?
 
-      count = cache.read(key).to_i + 1
-      cache.write(key, count, expires_in: WINDOW)
-      count
+      cache.increment(key, 1, expires_in: WINDOW)
     end
 
-    def clear_success(email:, ip:)
-      cache.delete(account_key(email))
-      cache.delete(ip_key(ip))
+    # Only clear the authenticated account's failure counter.
+    # Never clear the IP-wide counter, because doing so lets an attacker with
+    # one valid account reset password-spraying history for a shared IP.
+    def clear_success(email:)
+      key = account_key(email)
+      cache.delete(key) if key.present?
     end
 
     def cache

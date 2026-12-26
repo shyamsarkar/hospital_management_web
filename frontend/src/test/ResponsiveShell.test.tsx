@@ -6,7 +6,7 @@ import { AppRouteDefinitions } from "@/app/router/AppRouter";
 import { AppLayout } from "@/app/layout/AppLayout";
 import { AppSidebar } from "@/app/layout/AppSidebar";
 import { AppProviders } from "@/app/providers/AppProviders";
-import { renderWithProviders } from "./testUtils";
+import { createTestAuthValue, renderWithProviders } from "./testUtils";
 
 describe("Responsive shell controls", () => {
   it("toggles desktop sidebar collapse button label", async () => {
@@ -81,15 +81,19 @@ describe("Responsive shell controls", () => {
     expect(onCloseMobile).toHaveBeenCalledTimes(1);
   });
 
-  it("opens the account placeholder menu and navigates to Sign-in screen", async () => {
+  it("opens the account menu for an authenticated user and triggers sign out", async () => {
+    const logout = vi.fn(async () => ({ confirmed: true, error: null }));
     const user = userEvent.setup();
-    renderWithProviders(<AppRouteDefinitions />, { initialEntries: ["/dashboard"] });
+    renderWithProviders(<AppRouteDefinitions />, {
+      initialEntries: ["/dashboard"],
+      authValue: createTestAuthValue({ logout }),
+    });
 
     await user.click(screen.getByRole("button", { name: "Open account menu" }));
-    expect(screen.getByText("Not signed in")).toBeInTheDocument();
+    expect(screen.getByText("admin@example.test")).toBeInTheDocument();
 
-    await user.click(screen.getByRole("menuitem", { name: "Sign-in screen" }));
-    expect(screen.getByRole("heading", { level: 1, name: "HMS Admin Portal" })).toBeInTheDocument();
+    await user.click(screen.getByRole("menuitem", { name: "Sign out" }));
+    expect(logout).toHaveBeenCalledTimes(1);
   });
 
   it("opens the theme menu from header and applies Dark theme", async () => {

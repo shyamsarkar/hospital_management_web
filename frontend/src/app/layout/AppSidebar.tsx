@@ -14,8 +14,10 @@ import {
 } from "@mui/material";
 import LocalHospitalIcon from "@mui/icons-material/LocalHospital";
 import { NavLink, useLocation } from "react-router-dom";
+import { useAuth } from "@/app/providers/AuthProvider";
 import { NAV_GROUPS, NAV_ITEMS, renderNavIcon } from "@/app/router/routeConfig";
 import { candidateLayoutTokens, type SidebarPosition } from "@/app/theme/tokens";
+import { evaluateRouteAccess } from "@/lib/permissions";
 
 export interface AppSidebarProps {
   isCollapsed: boolean;
@@ -33,6 +35,7 @@ export function AppSidebar({
 }: AppSidebarProps) {
   const theme = useTheme();
   const location = useLocation();
+  const { identity } = useAuth();
   const sidebarTokens = theme.palette.sidebar;
   const isRight = position === "right";
 
@@ -85,7 +88,7 @@ export function AppSidebar({
               noWrap
               sx={{ color: sidebarTokens.text, fontWeight: 700, lineHeight: 1.2 }}
             >
-              HMS Admin Portal
+              Manage Hospital
             </Typography>
             <Typography
               variant="caption"
@@ -106,7 +109,19 @@ export function AppSidebar({
         sx={{ flex: 1, overflowY: "auto", overflowX: "hidden", py: 1.5 }}
       >
         {NAV_GROUPS.map((group) => {
-          const items = NAV_ITEMS.filter((item) => item.showInSidebar && item.group === group);
+          const items = NAV_ITEMS.filter((item) => {
+            if (!item.showInSidebar || item.group !== group) {
+              return false;
+            }
+            if (!identity) {
+              return true;
+            }
+            const access = evaluateRouteAccess(identity, {
+              requiredPermission: item.requiredPermission,
+              requireHospital: item.requireHospital,
+            });
+            return access.allowed || access.reason === "hospital_required";
+          });
           if (items.length === 0) {
             return null;
           }
@@ -217,7 +232,7 @@ export function AppSidebar({
           variant="caption"
           sx={{ color: sidebarTokens.textMuted, display: "block", lineHeight: 1.4 }}
         >
-          {collapsed ? "P2" : "Phase 2 · Provisional tokens"}
+          {collapsed ? "MH" : "Manage Hospital · Web Portal"}
         </Typography>
       </Box>
     </Box>

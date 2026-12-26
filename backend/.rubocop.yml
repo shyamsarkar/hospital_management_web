@@ -1,4 +1,4 @@
-# RuboCop configuration for the HMS API backend.
+# RuboCop configuration for the MH API backend.
 plugins: [rubocop-rails]
 
 AllCops:

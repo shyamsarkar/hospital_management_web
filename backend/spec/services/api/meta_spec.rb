@@ -2,7 +2,7 @@ require "rails_helper"
 
 RSpec.describe Api::Meta, type: :service do
   it "exposes the application name for health payloads" do
-    expect(described_class::APPLICATION_NAME).to eq("Hospital Management System API")
+    expect(described_class::APPLICATION_NAME).to eq("Manage Hospital API")
   end
 
   it "pins the current API version and route prefix" do

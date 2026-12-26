@@ -12,7 +12,10 @@ Rails.application.routes.draw do
         post "/login", to: "auth#login"
         post "/logout", to: "auth#logout"
         get "/me", to: "auth#me"
+        post "/switch_hospital", to: "auth#switch_hospital"
       end
+
+      get "/hospitals", to: "hospitals#index"
 
       post "/devices", to: "devices#create"
       patch "/devices/:device_id/activate", to: "devices#activate"

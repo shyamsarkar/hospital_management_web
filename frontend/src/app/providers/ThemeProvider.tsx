@@ -23,7 +23,7 @@ export interface ThemeContextValue {
   cyclePreference: () => void;
 }
 
-export const THEME_STORAGE_KEY = "hms.admin.theme";
+export const THEME_STORAGE_KEY = "mh.admin.theme";
 const VALID_PREFERENCES: readonly ThemePreference[] = ["light", "dark", "system"];
 
 const ThemeContext = createContext<ThemeContextValue | null>(null);

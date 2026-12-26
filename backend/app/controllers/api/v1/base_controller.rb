@@ -11,7 +11,7 @@ module Api
       end
 
       def authenticate_request!
-        raw_token = bearer_token || cookies.signed[:hms_session]
+        raw_token = bearer_token || cookies.signed[:mh_session]
         @auth_session = Authentication::SessionService.authenticate(raw_token: raw_token)
         raise Api::UnauthorizedError if @auth_session.nil?
 
@@ -26,7 +26,7 @@ module Api
       def require_browser_csrf!
         return if bearer_token.present?
 
-        csrf_cookie = cookies[:hms_csrf]
+        csrf_cookie = cookies[:mh_csrf]
         csrf_header = request.headers["X-CSRF-Token"].to_s
         return if csrf_cookie.present? && ActiveSupport::SecurityUtils.secure_compare(csrf_cookie, csrf_header)
 

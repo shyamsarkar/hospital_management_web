@@ -24,10 +24,10 @@ COMMENT ON EXTENSION pgcrypto IS 'cryptographic functions';
 
 
 --
--- Name: hms_current_hospital_id(); Type: FUNCTION; Schema: public; Owner: -
+-- Name: mh_current_hospital_id(); Type: FUNCTION; Schema: public; Owner: -
 --
 
-CREATE FUNCTION public.hms_current_hospital_id() RETURNS uuid
+CREATE FUNCTION public.mh_current_hospital_id() RETURNS uuid
     LANGUAGE sql STABLE
     AS $$
   SELECT NULLIF(current_setting('app.current_hospital_id', true), '')::uuid
@@ -35,10 +35,10 @@ $$;
 
 
 --
--- Name: hms_current_user_id(); Type: FUNCTION; Schema: public; Owner: -
+-- Name: mh_current_user_id(); Type: FUNCTION; Schema: public; Owner: -
 --
 
-CREATE FUNCTION public.hms_current_user_id() RETURNS uuid
+CREATE FUNCTION public.mh_current_user_id() RETURNS uuid
     LANGUAGE sql STABLE
     AS $$
   SELECT NULLIF(current_setting('app.current_user_id', true), '')::uuid
@@ -46,10 +46,10 @@ $$;
 
 
 --
--- Name: hms_is_platform_super_admin(); Type: FUNCTION; Schema: public; Owner: -
+-- Name: mh_is_platform_super_admin(); Type: FUNCTION; Schema: public; Owner: -
 --
 
-CREATE FUNCTION public.hms_is_platform_super_admin() RETURNS boolean
+CREATE FUNCTION public.mh_is_platform_super_admin() RETURNS boolean
     LANGUAGE sql STABLE
     AS $$
   SELECT current_setting('app.is_platform_super_admin', true) = 'true'
@@ -57,14 +57,37 @@ $$;
 
 
 --
--- Name: hms_protect_role_privileges(); Type: FUNCTION; Schema: public; Owner: -
+-- Name: mh_prevent_audit_event_mutation(); Type: FUNCTION; Schema: public; Owner: -
 --
 
-CREATE FUNCTION public.hms_protect_role_privileges() RETURNS trigger
+CREATE FUNCTION public.mh_prevent_audit_event_mutation() RETURNS trigger
     LANGUAGE plpgsql
     AS $$
 BEGIN
-  IF NOT hms_is_platform_super_admin()
+  RAISE EXCEPTION 'audit_events rows are append-only and cannot be modified or deleted'
+    USING ERRCODE = '42501';
+END;
+$$;
+
+
+--
+-- Name: mh_protect_role_privileges(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.mh_protect_role_privileges() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $$
+BEGIN
+  IF TG_OP = 'DELETE' THEN
+    IF NOT mh_is_platform_super_admin() AND OLD.system THEN
+      RAISE EXCEPTION 'system roles may only be deleted by a platform super-admin'
+        USING ERRCODE = '42501';
+    END IF;
+
+    RETURN OLD;
+  END IF;
+
+  IF NOT mh_is_platform_super_admin()
     AND (
       (TG_OP = 'INSERT' AND NEW.system)
       OR (
@@ -74,6 +97,7 @@ BEGIN
           OR NEW.code IS DISTINCT FROM OLD.code
           OR NEW.system IS DISTINCT FROM OLD.system
           OR (OLD.system AND NEW.name IS DISTINCT FROM OLD.name)
+          OR (OLD.system AND NEW.permissions IS DISTINCT FROM OLD.permissions)
         )
       )
     )
@@ -88,14 +112,14 @@ $$;
 
 
 --
--- Name: hms_protect_user_global_role(); Type: FUNCTION; Schema: public; Owner: -
+-- Name: mh_protect_user_global_role(); Type: FUNCTION; Schema: public; Owner: -
 --
 
-CREATE FUNCTION public.hms_protect_user_global_role() RETURNS trigger
+CREATE FUNCTION public.mh_protect_user_global_role() RETURNS trigger
     LANGUAGE plpgsql
     AS $$
 BEGIN
-  IF NOT hms_is_platform_super_admin()
+  IF NOT mh_is_platform_super_admin()
     AND (
       (TG_OP = 'INSERT' AND NEW.global_role <> 'none')
       OR (TG_OP = 'UPDATE' AND NEW.global_role IS DISTINCT FROM OLD.global_role)
@@ -240,7 +264,8 @@ CREATE TABLE public.hospitals (
     name character varying NOT NULL,
     status character varying DEFAULT 'active'::character varying NOT NULL,
     created_at timestamp(6) without time zone NOT NULL,
-    updated_at timestamp(6) without time zone NOT NULL
+    updated_at timestamp(6) without time zone NOT NULL,
+    CONSTRAINT hospitals_status_is_supported CHECK (((status)::text = ANY (ARRAY[('active'::character varying)::text, ('inactive'::character varying)::text])))
 );
 
 ALTER TABLE ONLY public.hospitals FORCE ROW LEVEL SECURITY;
@@ -511,17 +536,24 @@ CREATE UNIQUE INDEX index_users_on_lower_email ON public.users USING btree (lowe
 
 
 --
+-- Name: audit_events prevent_audit_event_mutation; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER prevent_audit_event_mutation BEFORE DELETE OR UPDATE ON public.audit_events FOR EACH ROW EXECUTE FUNCTION public.mh_prevent_audit_event_mutation();
+
+
+--
 -- Name: roles protect_role_privileges; Type: TRIGGER; Schema: public; Owner: -
 --
 
-CREATE TRIGGER protect_role_privileges BEFORE INSERT OR UPDATE ON public.roles FOR EACH ROW EXECUTE FUNCTION public.hms_protect_role_privileges();
+CREATE TRIGGER protect_role_privileges BEFORE INSERT OR DELETE OR UPDATE ON public.roles FOR EACH ROW EXECUTE FUNCTION public.mh_protect_role_privileges();
 
 
 --
 -- Name: users protect_user_global_role; Type: TRIGGER; Schema: public; Owner: -
 --
 
-CREATE TRIGGER protect_user_global_role BEFORE INSERT OR UPDATE ON public.users FOR EACH ROW EXECUTE FUNCTION public.hms_protect_user_global_role();
+CREATE TRIGGER protect_user_global_role BEFORE INSERT OR UPDATE ON public.users FOR EACH ROW EXECUTE FUNCTION public.mh_protect_user_global_role();
 
 
 --
@@ -622,7 +654,7 @@ ALTER TABLE public.audit_events ENABLE ROW LEVEL SECURITY;
 -- Name: audit_events audit_events_by_context; Type: POLICY; Schema: public; Owner: -
 --
 
-CREATE POLICY audit_events_by_context ON public.audit_events USING ((public.hms_is_platform_super_admin() OR (user_id = public.hms_current_user_id()) OR (hospital_id = public.hms_current_hospital_id()))) WITH CHECK ((public.hms_is_platform_super_admin() OR (user_id = public.hms_current_user_id()) OR (hospital_id = public.hms_current_hospital_id())));
+CREATE POLICY audit_events_by_context ON public.audit_events USING ((public.mh_is_platform_super_admin() OR (hospital_id = public.mh_current_hospital_id()))) WITH CHECK ((public.mh_is_platform_super_admin() OR (hospital_id = public.mh_current_hospital_id())));
 
 
 --
@@ -635,7 +667,7 @@ ALTER TABLE public.auth_sessions ENABLE ROW LEVEL SECURITY;
 -- Name: auth_sessions auth_sessions_by_context; Type: POLICY; Schema: public; Owner: -
 --
 
-CREATE POLICY auth_sessions_by_context ON public.auth_sessions USING ((public.hms_is_platform_super_admin() OR (user_id = public.hms_current_user_id()))) WITH CHECK ((public.hms_is_platform_super_admin() OR (user_id = public.hms_current_user_id())));
+CREATE POLICY auth_sessions_by_context ON public.auth_sessions USING ((public.mh_is_platform_super_admin() OR (user_id = public.mh_current_user_id()))) WITH CHECK ((public.mh_is_platform_super_admin() OR (user_id = public.mh_current_user_id())));
 
 
 --
@@ -648,7 +680,7 @@ ALTER TABLE public.devices ENABLE ROW LEVEL SECURITY;
 -- Name: devices devices_by_hospital_context; Type: POLICY; Schema: public; Owner: -
 --
 
-CREATE POLICY devices_by_hospital_context ON public.devices USING ((public.hms_is_platform_super_admin() OR (hospital_id = public.hms_current_hospital_id()))) WITH CHECK ((public.hms_is_platform_super_admin() OR (hospital_id = public.hms_current_hospital_id())));
+CREATE POLICY devices_by_hospital_context ON public.devices USING ((public.mh_is_platform_super_admin() OR (hospital_id = public.mh_current_hospital_id()))) WITH CHECK ((public.mh_is_platform_super_admin() OR (hospital_id = public.mh_current_hospital_id())));
 
 
 --
@@ -661,14 +693,14 @@ ALTER TABLE public.facilities ENABLE ROW LEVEL SECURITY;
 -- Name: facilities facilities_manage_by_super_admin; Type: POLICY; Schema: public; Owner: -
 --
 
-CREATE POLICY facilities_manage_by_super_admin ON public.facilities USING (public.hms_is_platform_super_admin()) WITH CHECK (public.hms_is_platform_super_admin());
+CREATE POLICY facilities_manage_by_super_admin ON public.facilities USING (public.mh_is_platform_super_admin()) WITH CHECK (public.mh_is_platform_super_admin());
 
 
 --
 -- Name: facilities facilities_select_by_hospital_context; Type: POLICY; Schema: public; Owner: -
 --
 
-CREATE POLICY facilities_select_by_hospital_context ON public.facilities FOR SELECT USING ((public.hms_is_platform_super_admin() OR (hospital_id = public.hms_current_hospital_id())));
+CREATE POLICY facilities_select_by_hospital_context ON public.facilities FOR SELECT USING ((public.mh_is_platform_super_admin() OR (hospital_id = public.mh_current_hospital_id())));
 
 
 --
@@ -687,56 +719,56 @@ ALTER TABLE public.hospitals ENABLE ROW LEVEL SECURITY;
 -- Name: hospitals hospitals_delete_by_super_admin; Type: POLICY; Schema: public; Owner: -
 --
 
-CREATE POLICY hospitals_delete_by_super_admin ON public.hospitals FOR DELETE USING (public.hms_is_platform_super_admin());
+CREATE POLICY hospitals_delete_by_super_admin ON public.hospitals FOR DELETE USING (public.mh_is_platform_super_admin());
 
 
 --
 -- Name: hospitals hospitals_insert_by_super_admin; Type: POLICY; Schema: public; Owner: -
 --
 
-CREATE POLICY hospitals_insert_by_super_admin ON public.hospitals FOR INSERT WITH CHECK (public.hms_is_platform_super_admin());
+CREATE POLICY hospitals_insert_by_super_admin ON public.hospitals FOR INSERT WITH CHECK (public.mh_is_platform_super_admin());
 
 
 --
 -- Name: hospitals hospitals_select_by_context; Type: POLICY; Schema: public; Owner: -
 --
 
-CREATE POLICY hospitals_select_by_context ON public.hospitals FOR SELECT USING ((public.hms_is_platform_super_admin() OR (id = public.hms_current_hospital_id())));
+CREATE POLICY hospitals_select_by_context ON public.hospitals FOR SELECT USING ((public.mh_is_platform_super_admin() OR (id = public.mh_current_hospital_id())));
 
 
 --
 -- Name: hospitals hospitals_update_by_context; Type: POLICY; Schema: public; Owner: -
 --
 
-CREATE POLICY hospitals_update_by_context ON public.hospitals FOR UPDATE USING ((public.hms_is_platform_super_admin() OR (id = public.hms_current_hospital_id()))) WITH CHECK ((public.hms_is_platform_super_admin() OR (id = public.hms_current_hospital_id())));
+CREATE POLICY hospitals_update_by_context ON public.hospitals FOR UPDATE USING ((public.mh_is_platform_super_admin() OR (id = public.mh_current_hospital_id()))) WITH CHECK ((public.mh_is_platform_super_admin() OR (id = public.mh_current_hospital_id())));
 
 
 --
 -- Name: hospital_memberships memberships_delete_by_super_admin; Type: POLICY; Schema: public; Owner: -
 --
 
-CREATE POLICY memberships_delete_by_super_admin ON public.hospital_memberships FOR DELETE USING (public.hms_is_platform_super_admin());
+CREATE POLICY memberships_delete_by_super_admin ON public.hospital_memberships FOR DELETE USING (public.mh_is_platform_super_admin());
 
 
 --
 -- Name: hospital_memberships memberships_insert_by_super_admin; Type: POLICY; Schema: public; Owner: -
 --
 
-CREATE POLICY memberships_insert_by_super_admin ON public.hospital_memberships FOR INSERT WITH CHECK (public.hms_is_platform_super_admin());
+CREATE POLICY memberships_insert_by_super_admin ON public.hospital_memberships FOR INSERT WITH CHECK (public.mh_is_platform_super_admin());
 
 
 --
 -- Name: hospital_memberships memberships_select_by_context; Type: POLICY; Schema: public; Owner: -
 --
 
-CREATE POLICY memberships_select_by_context ON public.hospital_memberships FOR SELECT USING ((public.hms_is_platform_super_admin() OR (hospital_id = public.hms_current_hospital_id()) OR (user_id = public.hms_current_user_id())));
+CREATE POLICY memberships_select_by_context ON public.hospital_memberships FOR SELECT USING ((public.mh_is_platform_super_admin() OR (hospital_id = public.mh_current_hospital_id()) OR (user_id = public.mh_current_user_id())));
 
 
 --
 -- Name: hospital_memberships memberships_update_by_super_admin; Type: POLICY; Schema: public; Owner: -
 --
 
-CREATE POLICY memberships_update_by_super_admin ON public.hospital_memberships FOR UPDATE USING (public.hms_is_platform_super_admin()) WITH CHECK (public.hms_is_platform_super_admin());
+CREATE POLICY memberships_update_by_super_admin ON public.hospital_memberships FOR UPDATE USING (public.mh_is_platform_super_admin()) WITH CHECK (public.mh_is_platform_super_admin());
 
 
 --
@@ -749,7 +781,7 @@ ALTER TABLE public.roles ENABLE ROW LEVEL SECURITY;
 -- Name: roles roles_by_hospital_context; Type: POLICY; Schema: public; Owner: -
 --
 
-CREATE POLICY roles_by_hospital_context ON public.roles USING ((public.hms_is_platform_super_admin() OR (hospital_id = public.hms_current_hospital_id()))) WITH CHECK ((public.hms_is_platform_super_admin() OR (hospital_id = public.hms_current_hospital_id())));
+CREATE POLICY roles_by_hospital_context ON public.roles USING ((public.mh_is_platform_super_admin() OR (hospital_id = public.mh_current_hospital_id()))) WITH CHECK ((public.mh_is_platform_super_admin() OR (hospital_id = public.mh_current_hospital_id())));
 
 
 --
@@ -762,34 +794,34 @@ ALTER TABLE public.users ENABLE ROW LEVEL SECURITY;
 -- Name: users users_delete_by_super_admin; Type: POLICY; Schema: public; Owner: -
 --
 
-CREATE POLICY users_delete_by_super_admin ON public.users FOR DELETE USING (public.hms_is_platform_super_admin());
+CREATE POLICY users_delete_by_super_admin ON public.users FOR DELETE USING (public.mh_is_platform_super_admin());
 
 
 --
 -- Name: users users_insert_by_context; Type: POLICY; Schema: public; Owner: -
 --
 
-CREATE POLICY users_insert_by_context ON public.users FOR INSERT WITH CHECK ((public.hms_is_platform_super_admin() OR (public.hms_current_hospital_id() IS NOT NULL)));
+CREATE POLICY users_insert_by_context ON public.users FOR INSERT WITH CHECK ((public.mh_is_platform_super_admin() OR (public.mh_current_hospital_id() IS NOT NULL)));
 
 
 --
 -- Name: users users_select_by_context; Type: POLICY; Schema: public; Owner: -
 --
 
-CREATE POLICY users_select_by_context ON public.users FOR SELECT USING ((public.hms_is_platform_super_admin() OR (id = public.hms_current_user_id()) OR (EXISTS ( SELECT 1
+CREATE POLICY users_select_by_context ON public.users FOR SELECT USING ((public.mh_is_platform_super_admin() OR (id = public.mh_current_user_id()) OR (EXISTS ( SELECT 1
    FROM public.hospital_memberships
-  WHERE ((hospital_memberships.user_id = users.id) AND (hospital_memberships.hospital_id = public.hms_current_hospital_id()))))));
+  WHERE ((hospital_memberships.user_id = users.id) AND (hospital_memberships.hospital_id = public.mh_current_hospital_id()))))));
 
 
 --
 -- Name: users users_update_by_context; Type: POLICY; Schema: public; Owner: -
 --
 
-CREATE POLICY users_update_by_context ON public.users FOR UPDATE USING ((public.hms_is_platform_super_admin() OR (id = public.hms_current_user_id()) OR (EXISTS ( SELECT 1
+CREATE POLICY users_update_by_context ON public.users FOR UPDATE USING ((public.mh_is_platform_super_admin() OR (id = public.mh_current_user_id()) OR (EXISTS ( SELECT 1
    FROM public.hospital_memberships
-  WHERE ((hospital_memberships.user_id = users.id) AND (hospital_memberships.hospital_id = public.hms_current_hospital_id())))))) WITH CHECK ((public.hms_is_platform_super_admin() OR (id = public.hms_current_user_id()) OR (EXISTS ( SELECT 1
+  WHERE ((hospital_memberships.user_id = users.id) AND (hospital_memberships.hospital_id = public.mh_current_hospital_id())))))) WITH CHECK ((public.mh_is_platform_super_admin() OR (id = public.mh_current_user_id()) OR (EXISTS ( SELECT 1
    FROM public.hospital_memberships
-  WHERE ((hospital_memberships.user_id = users.id) AND (hospital_memberships.hospital_id = public.hms_current_hospital_id()))))));
+  WHERE ((hospital_memberships.user_id = users.id) AND (hospital_memberships.hospital_id = public.mh_current_hospital_id()))))));
 
 
 --
@@ -806,7 +838,9 @@ INSERT INTO "schema_migrations" (version) VALUES
 ('20261225000000');
 
 
-GRANT USAGE ON SCHEMA public TO hms_api;
-GRANT SELECT, INSERT, UPDATE, DELETE ON hospitals, users, roles, hospital_memberships TO hms_api;
-GRANT SELECT, INSERT, UPDATE ON facilities, devices TO hms_api;
-GRANT SELECT ON ar_internal_metadata, schema_migrations TO hms_api;
+GRANT USAGE ON SCHEMA public TO mh_api;
+GRANT SELECT, INSERT, UPDATE, DELETE ON hospitals, users, roles, hospital_memberships TO mh_api;
+GRANT SELECT, INSERT, UPDATE, DELETE ON auth_sessions TO mh_api;
+GRANT SELECT, INSERT ON audit_events TO mh_api;
+GRANT SELECT, INSERT, UPDATE ON facilities, devices TO mh_api;
+GRANT SELECT ON ar_internal_metadata, schema_migrations TO mh_api;

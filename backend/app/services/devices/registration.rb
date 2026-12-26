@@ -90,6 +90,7 @@ module Devices
     end
 
     def replay(device)
+      raise ActiveRecord::RecordNotFound if device.hospital_id != @hospital.id
       raise Api::ConflictError if device.revoked?
       raise Api::ConflictError if @facility_id.present? && device.facility_id != @facility_id
 

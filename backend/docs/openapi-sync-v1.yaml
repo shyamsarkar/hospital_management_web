@@ -3,7 +3,7 @@ servers:
   - url: /
     description: Relative host placeholder; this draft's synchronization operations are not implemented.
 info:
-  title: HMS Desktop Synchronization API
+  title: Manage Hospital Desktop Synchronization API
   version: 1.0.0-draft
   license:
     name: Not specified in this API contract

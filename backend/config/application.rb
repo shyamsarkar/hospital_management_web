@@ -10,7 +10,7 @@ require "action_view/railtie"
 
 Bundler.require(*Rails.groups)
 
-module HospitalManagementApi
+module ManageHospitalApi
   class Application < Rails::Application
     # Initialize configuration defaults for originally generated Rails version.
     config.load_defaults 8.1
@@ -23,7 +23,7 @@ module HospitalManagementApi
     # Rails sessions are not used for application authorization state.
     config.api_only = true
     config.middleware.use ActionDispatch::Cookies
-    config.middleware.use ActionDispatch::Session::CookieStore, key: "_hms_internal"
+    config.middleware.use ActionDispatch::Session::CookieStore, key: "_mh_internal"
     config.middleware.use Rack::Attack
 
     # PostgreSQL policies and functions are part of the tenancy boundary. A

@@ -62,7 +62,7 @@ The distinctions below are architectural requirements, not final product decisio
 
 PostgreSQL Row-Level Security is keyed on a transaction-local `app.current_hospital_id` set only by `Tenancy::HospitalContext` after server-side authentication/authorization. `app.current_user_id` permits only the signed-in user and their own memberships to be read while Rails derives a hospital selection; `app.is_platform_super_admin` permits the separately authorized global path. The client never sets these values; `X-Tenant-Id` is not authority. The migration forces RLS for `hospitals`, `users`, `roles`, and `hospital_memberships` so an omitted application query scope does not disclose another hospital's records.
 
-The `hms_api` runtime role is a non-superuser, has `NOBYPASSRLS`, and owns no application tables. Local PostgreSQL-backed RSpec verifies forced RLS, denied cross-hospital reads/writes, and denial of global/system-role and membership assignment changes from a hospital context. The `hms_migrator` role owns local databases and runs migrations separately.
+The `mh_api` runtime role is a non-superuser, has `NOBYPASSRLS`, and owns no application tables. Local PostgreSQL-backed RSpec verifies forced RLS, denied cross-hospital reads/writes, and denial of global/system-role and membership assignment changes from a hospital context. The `mh_migrator` role owns local databases and runs migrations separately.
 
 This verifies the RLS foundation only. Authentication and endpoint-level RBAC do not exist yet; trusted Rails code must verify identity/permissions before setting the server-only context. The app role can access the database but must never derive authority from a client-supplied tenant id.
 

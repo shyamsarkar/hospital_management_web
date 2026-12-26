@@ -46,9 +46,16 @@ Rails.application.configure do
   # Only use :id for inspections.
   config.active_record.attributes_for_inspect = [:id]
 
-  # Enable DNS rebinding protection once the public hostname is approved.
-  # config.hosts = [ "api.example.com" ]
-  trusted_proxy_ips = ENV.fetch("HMS_API_TRUSTED_PROXY_IPS", "")
+  # Require explicit DNS rebinding protection in production via MH_API_ALLOWED_HOSTS.
+  # Fails closed at boot if unset or invalid. Health check paths remain excluded
+  # so load-balancer probes can reach /up and /api/v1/health by IP.
+  require_relative "../host_authorization"
+  config.hosts = HostAuthorizationConfig.parse!(ENV.fetch("MH_API_ALLOWED_HOSTS", ""))
+  config.host_authorization = {
+    exclude: ->(request) { request.path.start_with?("/up", "/api/v1/health") }
+  }
+
+  trusted_proxy_ips = ENV.fetch("MH_API_TRUSTED_PROXY_IPS", "")
                          .split(",")
                          .map(&:strip)
                          .reject(&:empty?)

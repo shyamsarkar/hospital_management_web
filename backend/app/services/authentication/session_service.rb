@@ -1,5 +1,6 @@
 module Authentication
   # rubocop:disable Metrics/AbcSize, Metrics/MethodLength
+  # rubocop:disable-next Metrics/ClassLength
   class SessionService
     IDLE_TIMEOUT = 30.minutes
     ABSOLUTE_TIMEOUT = 12.hours
@@ -37,7 +38,7 @@ module Authentication
           metadata: {}
         )
 
-        LoginThrottle.clear_success(email: normalized_email, ip: request.ip)
+        LoginThrottle.clear_success(email: normalized_email)
         { raw_token: raw_token, session_user: user, hospital: membership_hospital }
       end
     rescue InvalidCredentials
@@ -78,16 +79,28 @@ module Authentication
     end
 
     def self.revoke(session:, request:)
-      random_super_admin_context { session.update!(revoked_at: Time.current) }
-      Audit::EventRecorder.record(
+      random_super_admin_context do
+        locked_session = AuthSession.lock.find(session.id)
+        next locked_session if locked_session.revoked_at.present?
+
+        locked_session.update!(revoked_at: Time.current)
+        record_logout_audit!(locked_session, request)
+        locked_session
+      end
+    end
+
+    def self.record_logout_audit!(session, request)
+      AuditEvent.create!(
         event_type: "auth.logout",
         result: "success",
         source: session.client_type,
-        user: session.user,
-        hospital: session.hospital,
-        request: request
+        user_id: session.user_id,
+        hospital_id: session.hospital_id,
+        ip_address: request.remote_ip,
+        metadata: {}
       )
     end
+    private_class_method :record_logout_audit!
 
     def self.random_super_admin_context
       Tenancy::HospitalContext.with_super_admin(user_id: SecureRandom.uuid) do
@@ -95,23 +108,37 @@ module Authentication
       end
     end
 
-    # rubocop:disable-next Metrics/AbcSize, Metrics/CyclomaticComplexity, Metrics/MethodLength
     def self.resolve_hospital_in_context(user, requested_hospital_id)
-      if user.global_role_super_admin?
-        return nil if requested_hospital_id.blank?
+      return resolve_super_admin_hospital(requested_hospital_id) if user.global_role_super_admin?
 
-        return Hospital.find_by(id: requested_hospital_id) ||
-               raise(Api::ForbiddenError)
-      end
-
-      memberships = user.hospital_memberships.active.to_a
+      memberships = active_memberships_for(user)
       if requested_hospital_id.present?
         membership = memberships.find { |item| item.hospital_id == requested_hospital_id }
         raise Api::ForbiddenError if membership.nil?
 
-        return Hospital.find(membership.hospital_id)
+        return Hospital.find_by!(id: membership.hospital_id, status: "active")
       end
-      memberships.one? ? Hospital.find(memberships.first.hospital_id) : nil
+
+      memberships.one? ? Hospital.find_by!(id: memberships.first.hospital_id, status: "active") : nil
     end
+
+    def self.resolve_super_admin_hospital(requested_hospital_id)
+      return nil if requested_hospital_id.blank?
+
+      hospital = Hospital.find_by(id: requested_hospital_id)
+      raise Api::ForbiddenError unless hospital&.active?
+
+      hospital
+    end
+    private_class_method :resolve_super_admin_hospital
+
+    def self.active_memberships_for(user)
+      user.hospital_memberships
+          .active
+          .joins(:hospital)
+          .where(hospitals: { status: "active" })
+          .to_a
+    end
+    private_class_method :active_memberships_for
   end
 end

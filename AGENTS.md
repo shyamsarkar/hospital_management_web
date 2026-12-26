@@ -1,13 +1,14 @@
-# AGENTS.md — HMS Web Monorepo (Portal + Control Plane)
+# AGENTS.md — MH Web Monorepo (Portal + Control Plane)
 
 This repository is a monorepo: `frontend/` holds the React admin portal and `backend/` holds the Rails API control plane. Read [frontend architecture](docs/frontend-architecture.md), [backend progress](backend/progress.md), [problem.md](problem.md), and [progress.md](progress.md) before work. The nearby `../hospital_management` repository is the Tauri desktop application; its `docs/api-design.md` is a proposed control-plane API reference, not an approved contract. The Rails backend under `backend/` is implemented at foundation level (`/api/v1/health`, versioned routing, error envelopes, env-driven PostgreSQL configuration); authentication, resources, and the OpenAPI contract do not exist yet.
 
 ## Product scope
 
-- This is a small administration portal for tenant/hospital administration and platform super-admin control-plane operations.
-- The clinical app is Tauri 2 + React + Rust + SQLCipher in `../hospital_management`. Clinical, patient, appointment, consultation, billing, IPD, pharmacy and lab screens stay there and use Tauri commands.
-- Do not add clinical workflows to this portal or the backend without an explicit product requirement.
-- Rails (`backend/`) is the planned central authority for shared data, authentication, authorization and tenant boundaries. Only claim implemented behaviour that is backed by code and passing tests in `backend/`.
+- This web monorepo holds the centrally connected Manage Hospital web application (`frontend/`) and the central Rails API control plane (`backend/`).
+- Confirmed product direction: the web application will **eventually support equivalent hospital business functionality** to the desktop application (clinical, patient, appointment, consultation, prescription, lab, pharmacy, billing, and IPD workflows), **plus** centralized hospital administration and global platform Super Admin capabilities. That clinical parity is **not yet implemented** in the current web portal or backend.
+- The Tauri 2 + React + Rust + SQLCipher desktop application in `../hospital_management` remains **offline-first** for clinical workflows and uses Tauri commands locally. The web application remains **centrally connected**. Both share the same central Rails identity and authorization authority when online.
+- Do not expand the approved D4.1 synchronization scope or add unapproved clinical workflows/endpoints without an explicit task requirement.
+- Rails (`backend/`) is the central authority for shared data, authentication, authorization and tenant boundaries. Only claim implemented behaviour that is backed by code and passing tests in `backend/`.
 
 ## Security and product rules
 

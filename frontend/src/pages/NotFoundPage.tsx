@@ -17,7 +17,7 @@ export function NotFoundPage() {
       <EmptyState
         icon={<SearchOffOutlinedIcon />}
         title="This route does not exist"
-        description="The address you opened is not part of the HMS Admin Portal shell."
+        description="The address you opened is not part of the Manage Hospital portal shell."
         actionLabel="Go to Dashboard"
         onAction={() => navigate(APP_ROUTES.dashboard)}
       />

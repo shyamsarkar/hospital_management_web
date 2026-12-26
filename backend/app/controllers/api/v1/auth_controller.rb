@@ -2,11 +2,11 @@ module Api
   module V1
     # rubocop:disable-next Metrics/ClassLength
     class AuthController < BaseController
-      before_action :authenticate_request!, only: %i[logout me]
+      before_action :authenticate_request!, only: %i[logout me switch_hospital]
 
       def csrf
         token = SecureRandom.urlsafe_base64(32)
-        cookies[:hms_csrf] = {
+        cookies[:mh_csrf] = {
           value: token,
           httponly: false,
           secure: Rails.env.production?,
@@ -19,13 +19,13 @@ module Api
       # rubocop:disable-next Metrics/CyclomaticComplexity
       # rubocop:disable-next Metrics/AbcSize, Metrics/MethodLength, Metrics/PerceivedComplexity
       def login
-        supplied =
-          if params[:auth].present?
-            # rubocop:disable-next Rails/StrongParametersExpect
-            params.require(:auth).permit(:email, :password, :client_type, :hospital_id)
-          else
-            params.permit(:email, :password, :client_type, :hospital_id)
-          end
+        unless valid_login_json_object?
+          return render_json_error(:bad_request, "bad_request", "The request body must be a valid JSON object.")
+        end
+
+        supplied = permit_login_params
+        return render_json_error(:bad_request, "bad_request", "The request body is malformed.") if supplied.nil?
+
         attributes = supplied.to_h.with_indifferent_access
         client_type = attributes[:client_type].presence || "web"
         raise Api::ForbiddenError unless %w[web desktop].include?(client_type)
@@ -44,7 +44,7 @@ module Api
         )
 
         if client_type == "web"
-          cookies.signed[:hms_session] = {
+          cookies.signed[:mh_session] = {
             value: result.fetch(:raw_token),
             httponly: true,
             secure: Rails.env.production?,
@@ -53,9 +53,11 @@ module Api
           }
         end
 
-        render json: auth_payload(result.fetch(:session_user), result.fetch(:hospital),
-                                  session_token: client_type == "desktop" ? result.fetch(:raw_token) : nil),
-               status: :ok
+        render json: Authentication::IdentitySerializer.call(
+          user: result.fetch(:session_user),
+          hospital: result.fetch(:hospital),
+          session_token: client_type == "desktop" ? result.fetch(:raw_token) : nil
+        ), status: :ok
       rescue Authentication::SessionService::InvalidCredentials
         render_json_error(:unauthorized, "invalid_credentials", "Email or password is invalid.")
       end
@@ -63,21 +65,84 @@ module Api
       def logout
         require_browser_csrf! if @auth_session.web?
         Authentication::SessionService.revoke(session: @auth_session, request: request)
-        cookies.delete(:hms_session)
-        cookies.delete(:hms_csrf)
+        cookies.delete(:mh_session)
+        cookies.delete(:mh_csrf)
         render json: { ok: true }
       end
 
       def me
         hint = request.headers["X-Tenant-Id"].presence
-        requested_hospital = resolve_hospital_hint(hint)
+        requested_hospital = resolve_hospital_for_me(hint)
 
-        set_hospital_context(requested_hospital) do
-          render json: auth_payload(@current_user, requested_hospital)
-        end
+        render json: Authentication::IdentitySerializer.call(
+          user: @current_user,
+          hospital: requested_hospital
+        )
+      end
+
+      def switch_hospital
+        require_browser_csrf! if @auth_session.web?
+        body = parse_switch_hospital_body
+        return render_invalid_json_object if body.nil?
+        return render_invalid_hospital_selection unless valid_switch_hospital_body?(body)
+
+        result = Authentication::HospitalSwitch.call(
+          session: @auth_session, user: @current_user, hospital_id: body["hospital_id"], request: request
+        )
+        render json: Authentication::IdentitySerializer.call(user: @current_user, hospital: result.hospital)
       end
 
       private
+
+      def parse_switch_hospital_body
+        return nil unless request.media_type == "application/json"
+
+        raw = request.raw_post
+        return nil if raw.blank?
+
+        parsed = JSON.parse(raw)
+        parsed.is_a?(Hash) ? parsed : nil
+      rescue JSON::ParserError
+        nil
+      end
+
+      def valid_switch_hospital_body?(body)
+        return false if request.query_parameters.key?("hospital_id")
+        return false unless body.keys == ["hospital_id"]
+
+        value = body["hospital_id"]
+        value.nil? || (value.is_a?(String) && Tenancy::HospitalContext::UUID_PATTERN.match?(value))
+      end
+
+      def render_invalid_json_object
+        render_json_error(:bad_request, "bad_request", "The request body must be a valid JSON object.")
+      end
+
+      def render_invalid_hospital_selection
+        render_json_error(:unprocessable_entity, "validation_error", "A valid hospital_id UUID or null is required.")
+      end
+
+      def valid_login_json_object?
+        return true unless request.media_type == "application/json"
+
+        raw = request.raw_post
+        return false if raw.blank?
+
+        JSON.parse(raw).is_a?(Hash)
+      rescue JSON::ParserError
+        false
+      end
+
+      def permit_login_params
+        if params.key?(:auth)
+          return nil unless params[:auth].is_a?(ActionController::Parameters)
+
+          # rubocop:disable-next Rails/StrongParametersExpect
+          params.require(:auth).permit(:email, :password, :client_type, :hospital_id)
+        else
+          params.permit(:email, :password, :client_type, :hospital_id)
+        end
+      end
 
       def login_parameters_valid?(attributes)
         email = attributes[:email].to_s.strip
@@ -89,60 +154,39 @@ module Api
           (hospital_id.blank? || Tenancy::HospitalContext::UUID_PATTERN.match?(hospital_id))
       end
 
-      # rubocop:disable-next Metrics/MethodLength
-      def resolve_hospital_hint(hint)
-        return @auth_session.hospital if hint.blank?
+      # Resolves the selected hospital for GET /api/v1/auth/me.
+      # - Explicit X-Tenant-Id hint: fail closed (403) if malformed, missing,
+      #   inactive, or outside the user's active memberships.
+      # - Session default (no hint): re-verify hospital is still active and
+      #   membership is still active; if either became inactive, safely clear
+      #   the returned context without revoking the session or leaking data.
+      def resolve_hospital_for_me(hint)
+        if hint.present?
+          raise Api::ForbiddenError unless Tenancy::HospitalContext::UUID_PATTERN.match?(hint)
 
-        if @current_user.global_role_super_admin?
-          hospital = Tenancy::HospitalContext.with_super_admin(user_id: @current_user.id) do
-            Hospital.find_by(id: hint)
-          end
-
-          raise Api::ForbiddenError if hospital.nil?
-
-          return hospital
+          return validate_active_hospital_access!(hint)
         end
 
-        Tenancy::HospitalContext.with_user(user_id: @current_user.id) do
-          membership = @current_user.hospital_memberships.active.find_by(hospital_id: hint)
-          raise Api::ForbiddenError if membership.nil?
+        return nil if @auth_session.hospital_id.blank?
 
-          membership.hospital
-        end
-      rescue ActiveRecord::StatementInvalid
-        nil
+        validate_active_hospital_access(@auth_session.hospital_id)
       end
 
-      # rubocop:disable-next Metrics/AbcSize, Metrics/MethodLength, Metrics/PerceivedComplexity
-      def auth_payload(user, hospital, session_token: nil)
-        memberships = if user.global_role_super_admin?
-                        []
-                      else
-                        user.hospital_memberships.active.includes(:hospital, :role).map do |membership|
-                          {
-                            hospital: { id: membership.hospital.id, name: membership.hospital.name },
-                            role: { id: membership.role.id, code: membership.role.code, name: membership.role.name },
-                            status: membership.status
-                          }
-                        end
-                      end
+      def validate_active_hospital_access!(hospital_id)
+        validate_active_hospital_access(hospital_id) || raise(Api::ForbiddenError)
+      end
 
-        permissions = if hospital
-                        Authorization::Authorizer.new(user: user, hospital: hospital).allowed_permissions
-                      elsif user.global_role_super_admin?
-                        Authorization::Permissions::ALL
-                      else
-                        []
-                      end
+      def validate_active_hospital_access(hospital_id)
+        hospital = Tenancy::HospitalContext.with_super_admin(user_id: @current_user.id) do
+          Hospital.find_by(id: hospital_id, status: "active")
+        end
+        return nil if hospital.nil?
+        return hospital if @current_user.global_role_super_admin?
 
-        payload = {
-          user: { id: user.id, email: user.email, global_role: user.global_role },
-          hospital: hospital && { id: hospital.id, name: hospital.name },
-          memberships: memberships,
-          permissions: permissions
-        }
-        payload[:session_token] = session_token if session_token
-        payload
+        has_membership = Tenancy::HospitalContext.with_user(user_id: @current_user.id) do
+          @current_user.hospital_memberships.active.exists?(hospital_id: hospital.id)
+        end
+        has_membership ? hospital : nil
       end
     end
   end
